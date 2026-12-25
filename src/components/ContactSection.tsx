@@ -1,25 +1,56 @@
-import { useMemo, useRef, useState } from 'react';
-import { Check, Copy, Mail, MessageCircle, Pencil, RotateCcw, Send, X } from 'lucide-react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Loader2,
+  Mail,
+  MessageCircle,
+  Pencil,
+  RotateCcw,
+  Send,
+  X,
+} from 'lucide-react';
 import { PLAN_TIERS, SERVICES, STUDIO_CONTACT } from '../data/studioData';
 import {
   buildWhatsAppMessage,
   buildWhatsAppUrl,
+  classifyMediaFile,
   computeEstimateSummary,
+  formatPkr,
   generateReferenceCode,
   INQUIRY_FIELD_LIMITS,
+  MAX_UPLOAD_FILES,
   validateInquiryForm,
   validateStudioContact,
   type EditableStudioContact,
   type InquiryFormData,
+  type UploadedFileEntry,
 } from '../utils/royalLogic';
+import { isCloudUploadConfigured, uploadMediaFileToCloud } from '../utils/mediaUpload';
+import { MediaUploadField, type SelectedMediaItem } from './MediaUploadField';
+
+export interface InquiryPrefill {
+  serviceId?: string;
+  planId?: string;
+  brief?: string;
+  version: number;
+}
 
 interface ContactSectionProps {
-  formData: InquiryFormData;
-  onChangeForm: (next: InquiryFormData) => void;
+  prefill?: InquiryPrefill | null;
   studioContact: EditableStudioContact;
   onUpdateStudioContact: (next: EditableStudioContact) => void;
   onResetStudioContact: () => void;
 }
+
+const INITIAL_FORM_DATA: InquiryFormData = {
+  name: '',
+  whatsapp: '',
+  serviceId: 'youtube',
+  planId: 'flagship',
+  urgentTurnaround: false,
+  brief: '',
+};
 
 interface PreparedWhatsAppDraft {
   referenceCode: string;
@@ -28,24 +59,55 @@ interface PreparedWhatsAppDraft {
   serviceTitle: string;
   planName: string;
   urgentTurnaround: boolean;
-  footageUrl: string;
+  uploadedFiles: UploadedFileEntry[];
+  localFileNames: string[];
   brief: string;
   totalPrice: number;
   deliveryWindow: string;
 }
 
-export function ContactSection({
-  formData,
-  onChangeForm,
+function ContactSectionInner({
+  prefill = null,
   studioContact,
   onUpdateStudioContact,
   onResetStudioContact,
 }: ContactSectionProps) {
+  const [formData, setFormData] = useState<InquiryFormData>(INITIAL_FORM_DATA);
   const [errors, setErrors] = useState<Partial<Record<keyof InquiryFormData, string>>>({});
+
+  useEffect(() => {
+    if (!prefill) return;
+    setFormData((prev) => ({
+      ...prev,
+      ...(prefill.serviceId !== undefined ? { serviceId: prefill.serviceId } : {}),
+      ...(prefill.planId !== undefined ? { planId: prefill.planId } : {}),
+      ...(prefill.brief !== undefined ? { brief: prefill.brief } : {}),
+    }));
+    setDraft(null);
+  }, [prefill]);
   const [draft, setDraft] = useState<PreparedWhatsAppDraft | null>(null);
   const [copiedPhone, setCopiedPhone] = useState(false);
   const [copiedMessage, setCopiedMessage] = useState(false);
+  const [mediaItems, setMediaItems] = useState<SelectedMediaItem[]>([]);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+
   const waLaunchRef = useRef<HTMLAnchorElement | null>(null);
+  const abortControllersRef = useRef<Map<string, AbortController>>(new Map());
+  const previewUrlsRef = useRef<Set<string>>(new Set());
+
+  const cloudConfigured = useMemo(() => isCloudUploadConfigured(), []);
+
+  useEffect(() => {
+    const controllers = abortControllersRef.current;
+    const previews = previewUrlsRef.current;
+    return () => {
+      controllers.forEach((ctrl) => ctrl.abort());
+      controllers.clear();
+      previews.forEach((url) => URL.revokeObjectURL(url));
+      previews.clear();
+    };
+  }, []);
 
   // Editable studio WhatsApp & business email state
   const [isEditingContact, setIsEditingContact] = useState(false);
@@ -64,6 +126,27 @@ export function ContactSection({
     return computeEstimateSummary(base, formData.urgentTurnaround, windowLabel);
   }, [selectedPlan, selectedService, formData.urgentTurnaround]);
 
+  const currentUploadedFiles = useMemo<UploadedFileEntry[]>(
+    () =>
+      mediaItems
+        .filter((item) => item.status === 'uploaded' && Boolean(item.uploadedUrl))
+        .map((item) => ({
+          name: item.file.name,
+          size: item.file.size,
+          kind: item.kind,
+          url: item.uploadedUrl!,
+        })),
+    [mediaItems],
+  );
+
+  const currentLocalFileNames = useMemo<string[]>(
+    () =>
+      mediaItems
+        .filter((item) => item.status !== 'uploaded')
+        .map((item) => item.file.name),
+    [mediaItems],
+  );
+
   const directWhatsAppUrl = useMemo(
     () =>
       buildWhatsAppUrl(studioContact.whatsappDisplay, {
@@ -74,19 +157,21 @@ export function ContactSection({
         urgentTurnaround: formData.urgentTurnaround,
         deliveryWindow: estimate.deliveryWindow,
         totalPrice: estimate.totalPrice,
-        footageUrl: formData.footageUrl,
+        uploadedFiles: currentUploadedFiles,
+        localFileNames: currentUploadedFiles.length === 0 ? currentLocalFileNames : undefined,
         brief: formData.brief,
       }),
     [
       studioContact.whatsappDisplay,
       formData.name,
       formData.whatsapp,
-      formData.footageUrl,
       formData.brief,
       formData.urgentTurnaround,
       selectedService,
       selectedPlan,
       estimate,
+      currentUploadedFiles,
+      currentLocalFileNames,
     ],
   );
 
@@ -101,7 +186,8 @@ export function ContactSection({
       urgentTurnaround: draft.urgentTurnaround,
       deliveryWindow: draft.deliveryWindow,
       totalPrice: draft.totalPrice,
-      footageUrl: draft.footageUrl,
+      uploadedFiles: draft.uploadedFiles,
+      localFileNames: draft.localFileNames,
       brief: draft.brief,
     });
   }, [draft]);
@@ -117,13 +203,14 @@ export function ContactSection({
       urgentTurnaround: draft.urgentTurnaround,
       deliveryWindow: draft.deliveryWindow,
       totalPrice: draft.totalPrice,
-      footageUrl: draft.footageUrl,
+      uploadedFiles: draft.uploadedFiles,
+      localFileNames: draft.localFileNames,
       brief: draft.brief,
     });
   }, [draft, studioContact.whatsappDisplay]);
 
   const updateField = <K extends keyof InquiryFormData>(key: K, value: InquiryFormData[K]) => {
-    onChangeForm({ ...formData, [key]: value });
+    setFormData((prev) => ({ ...prev, [key]: value }));
     if (errors[key]) {
       setErrors((prev) => {
         const next = { ...prev };
@@ -132,6 +219,87 @@ export function ContactSection({
       });
     }
   };
+
+  const mediaItemsRef = useRef<SelectedMediaItem[]>(mediaItems);
+  mediaItemsRef.current = mediaItems;
+
+  const handleAddFiles = useCallback((fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+
+    const currentItems = mediaItemsRef.current;
+    const incoming = Array.from(fileList);
+    const rejectedMessages: string[] = [];
+    const remainingSlots = Math.max(0, MAX_UPLOAD_FILES - currentItems.length);
+
+    if (remainingSlots === 0) {
+      setUploadError(`You can select up to ${MAX_UPLOAD_FILES} files per inquiry.`);
+      return;
+    }
+
+    const existingKeys = new Set(
+      currentItems.map((item) => `${item.file.name}-${item.file.size}-${item.file.lastModified}`),
+    );
+    const additions: SelectedMediaItem[] = [];
+
+    for (const file of incoming) {
+      if (additions.length >= remainingSlots) {
+        rejectedMessages.push(`Only the first ${MAX_UPLOAD_FILES} files were added.`);
+        break;
+      }
+
+      const key = `${file.name}-${file.size}-${file.lastModified}`;
+      if (existingKeys.has(key)) continue;
+
+      const check = classifyMediaFile({ name: file.name, type: file.type, size: file.size });
+      if (!check.ok) {
+        rejectedMessages.push(check.error);
+        continue;
+      }
+
+      let previewUrl: string | undefined;
+      if (check.kind === 'image') {
+        try {
+          previewUrl = URL.createObjectURL(file);
+          previewUrlsRef.current.add(previewUrl);
+        } catch {
+          previewUrl = undefined;
+        }
+      }
+
+      existingKeys.add(key);
+      additions.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        file,
+        kind: check.kind,
+        previewUrl,
+        status: 'ready',
+        progress: 0,
+      });
+    }
+
+    if (additions.length > 0) {
+      setMediaItems((prev) => [...prev, ...additions]);
+    }
+    setUploadError(rejectedMessages.length > 0 ? rejectedMessages[0] : null);
+  }, []);
+
+  const handleRemoveMediaItem = useCallback((id: string) => {
+    const controller = abortControllersRef.current.get(id);
+    if (controller) {
+      controller.abort();
+      abortControllersRef.current.delete(id);
+    }
+
+    setMediaItems((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target?.previewUrl) {
+        URL.revokeObjectURL(target.previewUrl);
+        previewUrlsRef.current.delete(target.previewUrl);
+      }
+      return prev.filter((item) => item.id !== id);
+    });
+    setUploadError(null);
+  }, []);
 
   const handleCopyPhone = async () => {
     try {
@@ -196,12 +364,83 @@ export function ContactSection({
     window.setTimeout(() => setContactSavedNotice(false), 3000);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isUploading) return;
+
     const validation = validateInquiryForm(formData);
     if (!validation.valid) {
       setErrors(validation.errors);
       return;
+    }
+
+    setErrors({});
+    setUploadError(null);
+
+    let finalUploadedFiles: UploadedFileEntry[] = [...currentUploadedFiles];
+    let finalLocalNames: string[] = [];
+
+    const pendingItems = mediaItems.filter((item) => item.status !== 'uploaded');
+
+    if (pendingItems.length > 0 && cloudConfigured) {
+      setIsUploading(true);
+      let hadError = false;
+
+      for (const pending of pendingItems) {
+        const controller = new AbortController();
+        abortControllersRef.current.set(pending.id, controller);
+
+        setMediaItems((prev) =>
+          prev.map((item) =>
+            item.id === pending.id
+              ? { ...item, status: 'uploading', progress: 2, error: undefined }
+              : item,
+          ),
+        );
+
+        try {
+          const uploaded = await uploadMediaFileToCloud(
+            pending.file,
+            pending.kind,
+            (percent) => {
+              setMediaItems((prev) =>
+                prev.map((item) =>
+                  item.id === pending.id ? { ...item, progress: percent } : item,
+                ),
+              );
+            },
+            controller.signal,
+          );
+
+          abortControllersRef.current.delete(pending.id);
+          setMediaItems((prev) =>
+            prev.map((item) =>
+              item.id === pending.id
+                ? { ...item, status: 'uploaded', progress: 100, uploadedUrl: uploaded.url }
+                : item,
+            ),
+          );
+          finalUploadedFiles.push(uploaded);
+        } catch (err) {
+          abortControllersRef.current.delete(pending.id);
+          const msg = err instanceof Error ? err.message : 'Upload failed.';
+          setMediaItems((prev) =>
+            prev.map((item) =>
+              item.id === pending.id ? { ...item, status: 'error', error: msg } : item,
+            ),
+          );
+          setUploadError(msg);
+          hadError = true;
+        }
+      }
+
+      setIsUploading(false);
+      if (hadError) {
+        return;
+      }
+    } else if (pendingItems.length > 0 && !cloudConfigured) {
+      finalLocalNames = pendingItems.map((item) => item.file.name);
+      finalUploadedFiles = [];
     }
 
     const referenceCode = generateReferenceCode(formData.name, Date.now());
@@ -212,7 +451,8 @@ export function ContactSection({
       serviceTitle: selectedService.title,
       planName: selectedPlan?.name ?? 'Single Project Rate',
       urgentTurnaround: formData.urgentTurnaround,
-      footageUrl: formData.footageUrl.trim(),
+      uploadedFiles: finalUploadedFiles,
+      localFileNames: finalLocalNames,
       brief: formData.brief.trim(),
       totalPrice: estimate.totalPrice,
       deliveryWindow: estimate.deliveryWindow,
@@ -227,18 +467,20 @@ export function ContactSection({
       urgentTurnaround: nextDraft.urgentTurnaround,
       deliveryWindow: nextDraft.deliveryWindow,
       totalPrice: nextDraft.totalPrice,
-      footageUrl: nextDraft.footageUrl,
+      uploadedFiles: nextDraft.uploadedFiles,
+      localFileNames: nextDraft.localFileNames,
       brief: nextDraft.brief,
     });
 
-    setErrors({});
     setCopiedMessage(false);
     setDraft(nextDraft);
 
-    // Trigger real anchor click within the synchronous user gesture (avoids window.open)
-    if (waLaunchRef.current) {
-      waLaunchRef.current.href = launchUrl;
-      waLaunchRef.current.click();
+    // Open WhatsApp directly on synchronous submits (avoids window.open)
+    if (pendingItems.length === 0 || !cloudConfigured) {
+      if (waLaunchRef.current) {
+        waLaunchRef.current.href = launchUrl;
+        waLaunchRef.current.click();
+      }
     }
   };
 
@@ -277,17 +519,17 @@ export function ContactSection({
                 Reserve Your Editing Slot
               </h2>
               <p className="text-[15px] leading-relaxed text-[#A9A295] max-w-md">
-                Share your footage details below to prepare a complete WhatsApp inquiry directly to
-                our studio desk for fast project scheduling.
+                Upload your videos or photos directly from your phone gallery—no Drive links
+                required—and send your inquiry straight to our WhatsApp studio desk.
               </p>
             </div>
 
             {/* Live Estimate Readout */}
             <div className="rounded-xl bg-[#14141A] royal-hairline p-6 space-y-4">
               <div className="flex items-baseline justify-between gap-4">
-                <span className="text-[13px] text-[#A9A295]">Estimated Starting Budget</span>
-                <span className="font-mono tabular-nums text-2xl font-medium text-[#EDD27B]">
-                  ${estimate.totalPrice.toLocaleString()}
+                <span className="text-[13px] text-[#A9A295]">Estimated Starting Budget (PKR)</span>
+                <span className="font-mono tabular-nums text-2xl font-medium text-[#EDD27B] whitespace-nowrap">
+                  {formatPkr(estimate.totalPrice)}
                 </span>
               </div>
               <div className="pt-4 border-t border-white/8 space-y-2.5 text-[14px]">
@@ -308,7 +550,7 @@ export function ContactSection({
                 {estimate.rushFee > 0 && (
                   <div className="flex justify-between gap-4 font-mono tabular-nums text-[13px] text-[#EDD27B]">
                     <span>Priority 24h express (+35%)</span>
-                    <span>+${estimate.rushFee}</span>
+                    <span>+{formatPkr(estimate.rushFee)}</span>
                   </div>
                 )}
               </div>
@@ -523,7 +765,18 @@ export function ContactSection({
                       {studioContact.whatsappDisplay}
                     </span>
                     —review and tap <strong className="font-semibold text-[#F5F1E8]">Send</strong>{' '}
-                    inside WhatsApp. If WhatsApp did not open automatically, use the button below.
+                    inside WhatsApp.
+                    {draft.localFileNames.length > 0 && (
+                      <>
+                        {' '}
+                        Please also attach your{' '}
+                        <span className="text-[#F5F1E8]">
+                          {draft.localFileNames.length}{' '}
+                          {draft.localFileNames.length === 1 ? 'selected file' : 'selected files'}
+                        </span>{' '}
+                        inside the WhatsApp chat.
+                      </>
+                    )}
                   </p>
                 </div>
 
@@ -635,11 +888,11 @@ export function ContactSection({
                       id="inquiry-service"
                       value={formData.serviceId}
                       onChange={(e) => updateField('serviceId', e.target.value)}
-                      className="w-full min-h-[46px] px-4 rounded-md bg-[#0D0D11] border border-white/12 text-[#F5F1E8] text-[14px] focus:border-[#D4AF37] transition-colors"
+                      className="w-full min-h-[46px] px-3 rounded-md bg-[#0D0D11] border border-white/12 text-[#F5F1E8] text-[13px] focus:border-[#D4AF37] transition-colors"
                     >
                       {SERVICES.map((s) => (
                         <option key={s.id} value={s.id} className="bg-[#0D0D11]">
-                          {s.title} (from ${s.startingPrice})
+                          {s.title} — {formatPkr(s.startingPrice)}
                         </option>
                       ))}
                     </select>
@@ -653,40 +906,30 @@ export function ContactSection({
                       id="inquiry-plan"
                       value={formData.planId}
                       onChange={(e) => updateField('planId', e.target.value)}
-                      className="w-full min-h-[46px] px-4 rounded-md bg-[#0D0D11] border border-white/12 text-[#F5F1E8] text-[14px] focus:border-[#D4AF37] transition-colors"
+                      className="w-full min-h-[46px] px-3 rounded-md bg-[#0D0D11] border border-white/12 text-[#F5F1E8] text-[13px] focus:border-[#D4AF37] transition-colors"
                     >
                       <option value="single" className="bg-[#0D0D11]">
                         Single Project Rate
                       </option>
                       {PLAN_TIERS.map((p) => (
                         <option key={p.id} value={p.id} className="bg-[#0D0D11]">
-                          {p.name} — ${p.price}
+                          {p.name} — {formatPkr(p.price)}
+                          {p.cadence === 'month' ? '/month' : ''}
                         </option>
                       ))}
                     </select>
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label htmlFor="inquiry-url" className="block text-[13px] text-[#D7D1C5]">
-                    Raw Footage or Reference Link
-                  </label>
-                  <input
-                    id="inquiry-url"
-                    type="url"
-                    maxLength={INQUIRY_FIELD_LIMITS.footageUrl}
-                    value={formData.footageUrl}
-                    onChange={(e) => updateField('footageUrl', e.target.value)}
-                    placeholder="https://drive.google.com/..."
-                    aria-invalid={Boolean(errors.footageUrl)}
-                    className="w-full min-h-[46px] px-4 rounded-md bg-[#0D0D11] border border-white/12 text-[#F5F1E8] placeholder:text-[#6E685D] text-[14px] focus:border-[#D4AF37] transition-colors"
-                  />
-                  {errors.footageUrl && (
-                    <p className="text-[12px] text-[#F29B7E]" role="alert">
-                      {errors.footageUrl}
-                    </p>
-                  )}
-                </div>
+                {/* Direct Gallery Multi-File Upload (replaces Raw Footage / Reference Link) */}
+                <MediaUploadField
+                  items={mediaItems}
+                  onAddFiles={handleAddFiles}
+                  onRemoveItem={handleRemoveMediaItem}
+                  uploadError={uploadError}
+                  cloudConfigured={cloudConfigured}
+                  disabled={isUploading}
+                />
 
                 <label className="flex items-start gap-3 p-3.5 rounded-md bg-[#0D0D11] border border-white/8 cursor-pointer">
                   <input
@@ -724,10 +967,20 @@ export function ContactSection({
 
                 <button
                   type="submit"
-                  className="w-full min-h-[50px] px-6 py-3 rounded-md bg-gold-metallic text-[#070709] text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-transform active:scale-[0.99] cursor-pointer"
+                  disabled={isUploading}
+                  className="w-full min-h-[50px] px-6 py-3 rounded-md bg-gold-metallic text-[#070709] text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-transform active:scale-[0.99] disabled:opacity-70 disabled:cursor-wait cursor-pointer"
                 >
-                  <Send className="w-4 h-4" aria-hidden="true" />
-                  <span>Submit Inquiry</span>
+                  {isUploading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      <span>Uploading Files...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4" aria-hidden="true" />
+                      <span>Submit Inquiry</span>
+                    </>
+                  )}
                 </button>
               </form>
             )}
@@ -737,3 +990,5 @@ export function ContactSection({
     </section>
   );
 }
+
+export const ContactSection = memo(ContactSectionInner);

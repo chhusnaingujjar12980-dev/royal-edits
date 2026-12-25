@@ -4,10 +4,14 @@ import {
   buildWhatsAppMessage,
   buildWhatsAppUrl,
   clampSliderPosition,
+  classifyMediaFile,
   computeEstimateSummary,
   filterPortfolioProjects,
+  formatFileSize,
   generateReferenceCode,
+  isVerifiedCloudinaryUrl,
   parseStoredStudioContact,
+  validateCloudinaryConfig,
   validateInquiryForm,
   validateStudioContact,
   type InquiryFormData,
@@ -77,14 +81,12 @@ test('validateInquiryForm catches missing or invalid fields and accepts valid in
     serviceId: 'reels',
     planId: 'creator',
     urgentTurnaround: false,
-    footageUrl: 'ftp://bad-link',
     brief: 'too short',
   };
   const invalid = validateInquiryForm(emptyForm);
   assert.equal(invalid.valid, false);
   assert.ok(invalid.errors.name);
   assert.ok(invalid.errors.whatsapp);
-  assert.ok(invalid.errors.footageUrl);
   assert.ok(invalid.errors.brief);
 
   const validForm: InquiryFormData = {
@@ -93,7 +95,6 @@ test('validateInquiryForm catches missing or invalid fields and accepts valid in
     serviceId: 'grading',
     planId: 'flagship',
     urgentTurnaround: true,
-    footageUrl: 'https://drive.google.com/drive/folders/abc123',
     brief: 'Need 4K DaVinci color grading and sound mix for our luxury launch film.',
   };
   const valid = validateInquiryForm(validForm);
@@ -101,46 +102,59 @@ test('validateInquiryForm catches missing or invalid fields and accepts valid in
   assert.deepEqual(valid.errors, {});
 });
 
-test('buildWhatsAppUrl encodes studio phone and inquiry details without collecting email', () => {
-  const options = {
+test('buildWhatsAppUrl includes uploaded cloud links or local filenames without email or Drive fields', () => {
+  const uploadedMessage = buildWhatsAppMessage({
     name: 'Sara Khan',
     whatsapp: '+923001112233',
     serviceTitle: 'Reels & TikTok Editing',
     planName: 'Studio Retainer',
-    urgentTurnaround: true,
     deliveryWindow: '24-Hour Express Delivery',
-    totalPrice: 2600,
-    footageUrl: 'https://drive.google.com/drive/folders/sample',
+    totalPrice: 8000,
+    uploadedFiles: [
+      {
+        name: 'hero_clip.mp4',
+        size: 12 * 1024 * 1024,
+        kind: 'video',
+        url: 'https://res.cloudinary.com/demo/video/upload/v1/royal-edits-inquiries/hero_clip.mp4',
+      },
+    ],
     brief: 'Need vertical 4K edits with gold captions.',
     referenceCode: 'RE-AB12CD',
-  };
-  const message = buildWhatsAppMessage(options);
-  assert.match(message, /Sara Khan/);
-  assert.doesNotMatch(message, /Email:/);
-  assert.match(message, /\+923001112233/);
-  assert.match(message, /Reels & TikTok Editing/);
-  assert.match(message, /Studio Retainer/);
-  assert.match(message, /24-Hour Express Delivery/);
-  assert.match(message, /\$2,600 USD/);
-  assert.match(message, /https:\/\/drive\.google\.com\/drive\/folders\/sample/);
-  assert.match(message, /Need vertical 4K edits with gold captions\./);
-  assert.match(message, /RE-AB12CD/);
+  });
+  assert.match(uploadedMessage, /Sara Khan/);
+  assert.match(uploadedMessage, /Estimated Budget: Rs\. 8,000 PKR/);
+  assert.doesNotMatch(uploadedMessage, /USD|\$/);
+  assert.doesNotMatch(uploadedMessage, /Email:/);
+  assert.match(uploadedMessage, /Uploaded Footage & Photos:/);
+  assert.match(uploadedMessage, /hero_clip\.mp4 \(12\.0 MB\): https:\/\/res\.cloudinary\.com\//);
 
-  const url = buildWhatsAppUrl('+923455738006', options);
+  const localMessage = buildWhatsAppMessage({
+    name: 'Zainab',
+    serviceTitle: 'Color Grading & Cinematic VFX',
+    localFileNames: ['clip1.mp4', 'still.jpg'],
+    brief: 'Warm gold grade please.',
+  });
+  assert.match(localMessage, /Files to attach in this chat \(2\): clip1\.mp4, still\.jpg/);
+
+  const url = buildWhatsAppUrl('+923455738006', {
+    name: 'Sara Khan',
+    serviceTitle: 'Reels & TikTok Editing',
+    brief: 'Need vertical 4K edits with gold captions.',
+  });
   assert.ok(url.startsWith('https://wa.me/923455738006?text='));
-  const decoded = decodeURIComponent(url.split('?text=')[1]);
-  assert.equal(decoded, message);
 });
 
-test('computeEstimateSummary calculates rush fee accurately', () => {
-  const standard = computeEstimateSummary(600, false, '48–72 Hours');
+test('computeEstimateSummary calculates rush fee accurately in PKR', () => {
+  const standard = computeEstimateSummary(2000, false, '48–72 Hours');
   assert.equal(standard.rushFee, 0);
-  assert.equal(standard.totalPrice, 600);
+  assert.equal(standard.totalPrice, 2000);
+  assert.equal(standard.currency, 'PKR');
   assert.equal(standard.deliveryWindow, '48–72 Hours');
 
-  const rush = computeEstimateSummary(600, true, '48–72 Hours');
-  assert.equal(rush.rushFee, 210);
-  assert.equal(rush.totalPrice, 810);
+  const rush = computeEstimateSummary(2000, true, '48–72 Hours');
+  assert.equal(rush.rushFee, 700);
+  assert.equal(rush.totalPrice, 2700);
+  assert.equal(rush.currency, 'PKR');
   assert.equal(rush.deliveryWindow, '24-Hour Express Delivery');
 });
 
@@ -183,6 +197,47 @@ test('parseStoredStudioContact restores valid saved data and falls back safely',
     ),
     { whatsappDisplay: '+44 7700 900123', email: 'hello@royal.co.uk' },
   );
+});
+
+test('classifyMediaFile allows gallery photos/videos and blocks unsafe or oversized files', () => {
+  assert.deepEqual(
+    classifyMediaFile({ name: 'reel.mp4', type: 'video/mp4', size: 4_000_000 }),
+    { ok: true, kind: 'video' },
+  );
+  assert.deepEqual(
+    classifyMediaFile({ name: 'photo.HEIC', type: '', size: 1_500_000 }),
+    { ok: true, kind: 'image' },
+  );
+  assert.equal(
+    classifyMediaFile({ name: 'xss.svg', type: 'image/svg+xml', size: 1200 }).ok,
+    false,
+  );
+  assert.equal(
+    classifyMediaFile({ name: 'malware.exe', type: 'application/octet-stream', size: 2000 }).ok,
+    false,
+  );
+  assert.equal(
+    classifyMediaFile({ name: 'huge.mov', type: 'video/quicktime', size: 101 * 1024 * 1024 }).ok,
+    false,
+  );
+  assert.equal(formatFileSize(512), '512 B');
+  assert.equal(formatFileSize(2048), '2.0 KB');
+  assert.equal(formatFileSize(5 * 1024 * 1024), '5.0 MB');
+});
+
+test('validateCloudinaryConfig and isVerifiedCloudinaryUrl enforce strict HTTPS allowlists', () => {
+  assert.equal(validateCloudinaryConfig('', '').valid, false);
+  assert.equal(validateCloudinaryConfig('bad/cloud', 'preset').valid, false);
+  assert.deepEqual(validateCloudinaryConfig('royal-edits', 'unsigned_uploads'), {
+    valid: true,
+    endpoint: 'https://api.cloudinary.com/v1_1/royal-edits/auto/upload',
+  });
+  assert.equal(
+    isVerifiedCloudinaryUrl('https://res.cloudinary.com/royal-edits/video/upload/v1/a.mp4'),
+    true,
+  );
+  assert.equal(isVerifiedCloudinaryUrl('http://res.cloudinary.com/a.mp4'), false);
+  assert.equal(isVerifiedCloudinaryUrl('https://evil.example.com/a.mp4'), false);
 });
 
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -22,10 +22,10 @@ import {
 } from './data/studioData';
 import {
   filterPortfolioProjects,
+  formatPkr,
   parseStoredStudioContact,
   sanitizeWhatsAppDigits,
   type EditableStudioContact,
-  type InquiryFormData,
   type PortfolioCategory,
   type PortfolioItem,
 } from './utils/royalLogic';
@@ -34,8 +34,9 @@ import { RoyalLogo } from './components/RoyalLogo';
 import { RoyalApertureCanvas } from './components/RoyalApertureCanvas';
 import { BeforeAfterSlider } from './components/BeforeAfterSlider';
 import { PortfolioLightbox } from './components/PortfolioLightbox';
-import { ContactSection } from './components/ContactSection';
+import { ContactSection, type InquiryPrefill } from './components/ContactSection';
 import { SafeMedia } from './components/SafeMedia';
+import { MarqueeRibbon } from './components/MarqueeRibbon';
 
 const PORTFOLIO_CATEGORIES: PortfolioCategory[] = [
   'All',
@@ -88,80 +89,107 @@ export default function App() {
       return DEFAULT_STUDIO_CONTACT;
     }
   });
-  const [formData, setFormData] = useState<InquiryFormData>({
-    name: '',
-    whatsapp: '',
-    serviceId: 'youtube',
-    planId: 'flagship',
-    urgentTurnaround: false,
-    footageUrl: '',
-    brief: '',
-  });
+  const [prefill, setPrefill] = useState<InquiryPrefill | null>(null);
 
-  const handleUpdateStudioContact = (next: EditableStudioContact) => {
+  const handleUpdateStudioContact = useCallback((next: EditableStudioContact) => {
     setStudioContact(next);
     try {
       window.localStorage.setItem(STUDIO_CONTACT_STORAGE_KEY, JSON.stringify(next));
     } catch {
       // ignore storage quota errors
     }
-  };
+  }, []);
 
-  const handleResetStudioContact = () => {
+  const handleResetStudioContact = useCallback(() => {
     setStudioContact(DEFAULT_STUDIO_CONTACT);
     try {
       window.localStorage.removeItem(STUDIO_CONTACT_STORAGE_KEY);
     } catch {
       // ignore storage errors
     }
-  };
+  }, []);
 
   const filteredProjects = useMemo(
     () => filterPortfolioProjects(PORTFOLIO_ITEMS, activeCategory),
     [activeCategory],
   );
 
-  const activeScene = GRADING_SCENES.find((s) => s.id === activeSceneId) ?? GRADING_SCENES[0];
-  const activeGrade = GRADE_PRESETS.find((g) => g.id === activeGradeId) ?? GRADE_PRESETS[0];
+  const activeScene = useMemo(
+    () => GRADING_SCENES.find((s) => s.id === activeSceneId) ?? GRADING_SCENES[0],
+    [activeSceneId],
+  );
+  const activeGrade = useMemo(
+    () => GRADE_PRESETS.find((g) => g.id === activeGradeId) ?? GRADE_PRESETS[0],
+    [activeGradeId],
+  );
 
-  const scrollToSection = (id: string) => {
+  const floatingWhatsAppUrl = useMemo(
+    () =>
+      `https://wa.me/${sanitizeWhatsAppDigits(studioContact.whatsappDisplay)}?text=${encodeURIComponent(
+        'Hello ROYAL EDITS, I would like to discuss a video editing project.',
+      )}`,
+    [studioContact.whatsappDisplay],
+  );
+
+  const scrollToSection = useCallback((id: string) => {
+    if (id === 'top') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     const el = document.getElementById(id);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
+  }, []);
 
-  const handleSelectService = (serviceId: string) => {
-    setFormData((prev) => ({ ...prev, serviceId, planId: 'single' }));
+  const handleBookClick = useCallback(() => {
     scrollToSection('contact');
-  };
+  }, [scrollToSection]);
 
-  const handleSelectPlan = (planId: string) => {
-    const mappedService =
-      planId === 'creator' ? 'reels' : planId === 'flagship' ? 'youtube' : 'commercial';
-    setFormData((prev) => ({ ...prev, planId, serviceId: mappedService }));
-    scrollToSection('contact');
-  };
+  const handleSelectService = useCallback(
+    (serviceId: string) => {
+      setPrefill({ serviceId, planId: 'single', version: Date.now() });
+      scrollToSection('contact');
+    },
+    [scrollToSection],
+  );
 
-  const handleCommissionSimilar = (project: PortfolioItem) => {
-    const mappedService =
-      project.category === 'Reels & TikTok'
-        ? 'reels'
-        : project.category === 'YouTube'
-          ? 'youtube'
-          : project.category === 'Color Grading'
-            ? 'grading'
-            : 'commercial';
-    setFormData((prev) => ({
-      ...prev,
-      serviceId: mappedService,
-      brief: `I would like an edit inspired by "${project.title}" (${project.category}, ${project.duration}).`,
-    }));
+  const handleSelectPlan = useCallback(
+    (planId: string) => {
+      const mappedService =
+        planId === 'creator' ? 'reels' : planId === 'flagship' ? 'youtube' : 'commercial';
+      setPrefill({ planId, serviceId: mappedService, version: Date.now() });
+      scrollToSection('contact');
+    },
+    [scrollToSection],
+  );
+
+  const handleCommissionSimilar = useCallback(
+    (project: PortfolioItem) => {
+      const mappedService =
+        project.category === 'Reels & TikTok'
+          ? 'reels'
+          : project.category === 'YouTube'
+            ? 'youtube'
+            : project.category === 'Color Grading'
+              ? 'grading'
+              : 'commercial';
+      setPrefill({
+        serviceId: mappedService,
+        brief: `I would like an edit inspired by "${project.title}" (${project.category}, ${project.duration}).`,
+        version: Date.now(),
+      });
+      setSelectedProject(null);
+      scrollToSection('contact');
+    },
+    [scrollToSection],
+  );
+
+  const handleCloseLightbox = useCallback(() => {
     setSelectedProject(null);
-    scrollToSection('contact');
-  };
+  }, []);
 
   return (
-    <div id="top" className="min-h-screen bg-[#070709] text-[#F5F1E8] overflow-x-clip">
-      <Navbar onBookClick={() => scrollToSection('contact')} />
+    <div id="top" className="min-h-screen bg-[#070709] text-[#F5F1E8]">
+      <Navbar onBookClick={handleBookClick} onNavigate={scrollToSection} />
 
       <main>
         {/* HERO SECTION — Split-screen on desktop with live Three.js 3D sculpture */}
@@ -205,7 +233,7 @@ export default function App() {
               </div>
 
               {/* Right Live 3D WebGL Sculpture */}
-              <div className="lg:col-span-6 relative min-h-[320px] sm:min-h-[400px] lg:min-h-[460px] flex items-center justify-center rounded-2xl bg-[#09090D] royal-hairline overflow-hidden">
+              <div className="lg:col-span-6 relative min-h-[320px] sm:min-h-[400px] lg:min-h-[460px] flex items-center justify-center rounded-2xl bg-[#09090D] royal-hairline overflow-hidden paint-isolate">
                 <RoyalApertureCanvas className="w-full h-[320px] sm:h-[400px] lg:h-[460px]" />
                 <div
                   className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#070709]/85 to-transparent flex items-end justify-between px-5 pb-3 text-[11px] font-mono tracking-[0.14em] text-[#A9A295] uppercase"
@@ -231,23 +259,8 @@ export default function App() {
           </div>
         </section>
 
-        {/* MARQUEE DIVIDER */}
-        <div
-          className="border-y border-[#D4AF37]/15 bg-[#0D0D11] py-4 overflow-hidden select-none"
-          aria-hidden="true"
-        >
-          <div className="flex w-max animate-marquee items-center gap-10 whitespace-nowrap">
-            {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map((item, idx) => (
-              <span
-                key={`${item}-${idx}`}
-                className="inline-flex items-center gap-10 text-[13px] font-display tracking-[0.18em] text-[#D7D1C5]/80 uppercase"
-              >
-                <span>{item}</span>
-                <span className="text-[#D4AF37]">·</span>
-              </span>
-            ))}
-          </div>
-        </div>
+        {/* MARQUEE DIVIDER (auto-pauses offscreen) */}
+        <MarqueeRibbon items={MARQUEE_ITEMS} />
 
         {/* SERVICES — Asymmetric Bento Grid */}
         <section id="services" className="scroll-mt-16 py-20 sm:py-28 bg-[#070709]">
@@ -293,7 +306,7 @@ export default function App() {
                     <div className="text-[13px] text-[#A9A295]">
                       From{' '}
                       <span className="font-mono tabular-nums text-[#EDD27B] font-medium text-[15px]">
-                        ${SERVICES[0].startingPrice}
+                        {formatPkr(SERVICES[0].startingPrice)}
                       </span>{' '}
                       {SERVICES[0].unit} · {SERVICES[0].turnaround}
                     </div>
@@ -343,7 +356,7 @@ export default function App() {
                     <div className="text-[13px] text-[#A9A295]">
                       From{' '}
                       <span className="font-mono tabular-nums text-[#EDD27B] font-medium text-[15px]">
-                        ${SERVICES[1].startingPrice}
+                        {formatPkr(SERVICES[1].startingPrice)}
                       </span>{' '}
                       {SERVICES[1].unit}
                     </div>
@@ -385,7 +398,7 @@ export default function App() {
                   <div className="text-[13px] text-[#A9A295]">
                     From{' '}
                     <span className="font-mono tabular-nums text-[#EDD27B] font-medium text-[15px]">
-                      ${SERVICES[2].startingPrice}
+                      {formatPkr(SERVICES[2].startingPrice)}
                     </span>{' '}
                     {SERVICES[2].unit}
                   </div>
@@ -419,7 +432,7 @@ export default function App() {
                     <div className="text-[13px] text-[#A9A295]">
                       From{' '}
                       <span className="font-mono tabular-nums text-[#EDD27B] font-medium text-[15px]">
-                        ${SERVICES[3].startingPrice}
+                        {formatPkr(SERVICES[3].startingPrice)}
                       </span>{' '}
                       {SERVICES[3].unit}
                     </div>
@@ -733,9 +746,9 @@ export default function App() {
                         <p className="text-[13px] text-[#A9A295]">{plan.turnaround}</p>
                       </div>
 
-                      <div className="flex items-baseline gap-2">
-                        <span className="font-mono tabular-nums text-4xl font-medium text-[#F5F1E8]">
-                          ${plan.price.toLocaleString()}
+                      <div className="flex flex-wrap items-baseline gap-2">
+                        <span className="font-mono tabular-nums text-3xl sm:text-4xl font-medium text-[#F5F1E8]">
+                          {formatPkr(plan.price)}
                         </span>
                         <span className="text-[13px] text-[#A9A295]">/ {plan.cadence}</span>
                       </div>
@@ -797,8 +810,7 @@ export default function App() {
 
         {/* CONTACT & WHATSAPP BOOKING */}
         <ContactSection
-          formData={formData}
-          onChangeForm={setFormData}
+          prefill={prefill}
           studioContact={studioContact}
           onUpdateStudioContact={handleUpdateStudioContact}
           onResetStudioContact={handleResetStudioContact}
@@ -841,13 +853,11 @@ export default function App() {
 
       {/* Compact Floating WhatsApp Button (strictly single corner action) */}
       <a
-        href={`https://wa.me/${sanitizeWhatsAppDigits(studioContact.whatsappDisplay)}?text=${encodeURIComponent(
-          'Hello ROYAL EDITS, I would like to discuss a video editing project.',
-        )}`}
+        href={floatingWhatsAppUrl}
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Chat with ROYAL EDITS on WhatsApp"
-        className="fixed bottom-5 right-5 z-30 h-13 w-13 sm:w-auto sm:px-4 rounded-full bg-gold-metallic text-[#070709] shadow-[0_10px_30px_rgba(0,0,0,0.65)] inline-flex items-center justify-center gap-2 font-semibold text-[13px] transition-transform duration-150 hover:scale-[1.03] active:scale-[0.97]"
+        className="fixed bottom-5 right-5 z-30 h-13 w-13 sm:w-auto sm:px-4 rounded-full bg-gold-metallic text-[#070709] shadow-[0_10px_30px_rgba(0,0,0,0.65)] inline-flex items-center justify-center gap-2 font-semibold text-[13px] transition-transform duration-150 hover:scale-[1.03] active:scale-[0.97] transform-gpu"
       >
         <MessageCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
         <span className="hidden sm:inline whitespace-nowrap">WhatsApp</span>
@@ -856,7 +866,7 @@ export default function App() {
       {/* Accessible Fullscreen Portfolio Lightbox */}
       <PortfolioLightbox
         project={selectedProject}
-        onClose={() => setSelectedProject(null)}
+        onClose={handleCloseLightbox}
         onCommission={handleCommissionSimilar}
       />
     </div>

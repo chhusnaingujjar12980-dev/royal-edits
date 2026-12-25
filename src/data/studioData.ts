@@ -34,7 +34,7 @@ export const SERVICES: ServiceItem[] = [
     description:
       'Frame-accurate vertical edits built to hold attention from the first second. Custom kinetic captions, speed ramping, crisp foley risers, and seamless beat transitions for creators and luxury brands.',
     turnaround: '24–48 Hours',
-    startingPrice: 95,
+    startingPrice: 500,
     unit: 'per reel',
     deliverables: [
       '9:16 4K 60fps Master',
@@ -54,7 +54,7 @@ export const SERVICES: ServiceItem[] = [
     description:
       'Story-first pacing designed to raise average view duration. Structured cold opens, bespoke motion callouts, curated B-roll layering, chapter soundscapes, and thumbnail-matched grading.',
     turnaround: '3–5 Days',
-    startingPrice: 450,
+    startingPrice: 2000,
     unit: 'per episode',
     deliverables: [
       '16:9 4K Final Export',
@@ -73,7 +73,7 @@ export const SERVICES: ServiceItem[] = [
     description:
       'Shot-matched log-to-cinema color pipelines crafted on calibrated reference monitors. Film grain emulation, skin-tone separation, halation polish, sky replacement, and clean object removal.',
     turnaround: '48–72 Hours',
-    startingPrice: 280,
+    startingPrice: 1000,
     unit: 'per project',
     deliverables: [
       'Custom Show LUT File (.cube)',
@@ -90,7 +90,7 @@ export const SERVICES: ServiceItem[] = [
     description:
       'International-standard post-production for product launches, supercars, jewelry, real estate, and fashion houses. Multi-ratio campaign deliverables ready for broadcast and paid social.',
     turnaround: '4–7 Days',
-    startingPrice: 890,
+    startingPrice: 5000,
     unit: 'per campaign',
     deliverables: [
       'Hero Film (16:9) + 3 Cutdowns',
@@ -312,7 +312,7 @@ export const PLAN_TIERS: PlanTier[] = [
   {
     id: 'creator',
     name: 'Creator Reels Pack',
-    price: 490,
+    price: 1500,
     cadence: '6 vertical edits',
     idealFor: 'Creators, coaches & personal brands scaling daily reach on Reels & TikTok.',
     turnaround: '24–48 Hours / video',
@@ -327,7 +327,7 @@ export const PLAN_TIERS: PlanTier[] = [
   {
     id: 'flagship',
     name: 'YouTube Flagship',
-    price: 1150,
+    price: 3500,
     cadence: '2 long-form + 4 reels',
     idealFor: 'Established channels and founders building authority with cinema-grade episodes.',
     turnaround: '3–4 Days / episode',
@@ -343,8 +343,8 @@ export const PLAN_TIERS: PlanTier[] = [
   {
     id: 'retainer',
     name: 'Studio Retainer',
-    price: 2600,
-    cadence: 'monthly dedicated team',
+    price: 8000,
+    cadence: 'month',
     idealFor: 'Luxury brands, agencies & media houses needing continuous international output.',
     turnaround: 'Priority 24–48h Queue',
     features: [

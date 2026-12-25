@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { memo, useCallback, useId, useState } from 'react';
 import { MoveHorizontal } from 'lucide-react';
 import { clampSliderPosition } from '../utils/royalLogic';
 import { SafeMedia } from './SafeMedia';
@@ -15,7 +15,7 @@ interface BeforeAfterSliderProps {
   initialPosition?: number;
 }
 
-export function BeforeAfterSlider({
+function BeforeAfterSliderInner({
   image,
   alt,
   beforeLabel = 'Raw Log Footage',
@@ -29,24 +29,24 @@ export function BeforeAfterSlider({
   const [position, setPosition] = useState<number>(() => clampSliderPosition(initialPosition));
   const sliderId = useId();
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     setPosition(clampSliderPosition(Number(e.target.value)));
-  };
+  }, []);
 
   return (
     <div
-      className={`relative w-full ${aspectClass} overflow-hidden rounded-xl bg-[#0D0D11] royal-hairline select-none group`}
+      className={`relative w-full ${aspectClass} overflow-hidden rounded-xl bg-[#0D0D11] royal-hairline select-none group touch-pan-y paint-isolate`}
     >
       {/* After (Full Color Graded Layer) */}
       <SafeMedia
         src={image}
         alt={`${alt} — final cinematic color grade`}
-        className="absolute inset-0 w-full h-full object-cover transition-[filter] duration-300"
+        className="absolute inset-0 w-full h-full object-cover"
         style={{ filter: afterFilter }}
       />
       {overlayTint && (
         <div
-          className="absolute inset-0 pointer-events-none transition-opacity duration-300"
+          className="absolute inset-0 pointer-events-none"
           style={{ background: overlayTint }}
           aria-hidden="true"
         />
@@ -72,9 +72,9 @@ export function BeforeAfterSlider({
         className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/75 via-black/30 to-transparent pointer-events-none"
         aria-hidden="true"
       />
-      <div className="absolute top-3.5 left-4 right-4 flex items-center justify-between text-[12px] font-mono tracking-wider pointer-events-none">
-        <span className="text-[#F5F1E8]/90 uppercase drop-shadow">{beforeLabel}</span>
-        <span className="text-[#EDD27B] uppercase drop-shadow">{afterLabel}</span>
+      <div className="absolute top-3 left-3 right-3 sm:top-3.5 sm:left-4 sm:right-4 flex items-center justify-between gap-3 text-[10px] sm:text-[12px] font-mono tracking-wider pointer-events-none">
+        <span className="text-[#F5F1E8]/90 uppercase drop-shadow truncate max-w-[46%]">{beforeLabel}</span>
+        <span className="text-[#EDD27B] uppercase drop-shadow truncate max-w-[46%] text-right">{afterLabel}</span>
       </div>
 
       {/* Vertical Gold Hairline Divider & Handle */}
@@ -88,7 +88,7 @@ export function BeforeAfterSlider({
         </div>
       </div>
 
-      {/* Screen-reader + Pointer/Touch Accessible Native Range Control */}
+      {/* Screen-reader + Pointer/Touch Accessible Native Range Control (pan-y preserves vertical mobile scroll) */}
       <label htmlFor={sliderId} className="sr-only">
         Compare raw log footage and final color grade
       </label>
@@ -101,7 +101,7 @@ export function BeforeAfterSlider({
         value={position}
         onChange={handleChange}
         aria-label="Before and after color grading comparison slider"
-        className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize z-20 m-0"
+        className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize z-20 m-0 touch-pan-y"
       />
 
       {/* Quiet bottom readout */}
@@ -115,3 +115,5 @@ export function BeforeAfterSlider({
     </div>
   );
 }
+
+export const BeforeAfterSlider = memo(BeforeAfterSliderInner);

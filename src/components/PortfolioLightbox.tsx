@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { ArrowUpRight, Check, X } from 'lucide-react';
 import type { PortfolioItem } from '../utils/royalLogic';
 import { BeforeAfterSlider } from './BeforeAfterSlider';
@@ -9,7 +9,7 @@ interface PortfolioLightboxProps {
   onCommission: (project: PortfolioItem) => void;
 }
 
-export function PortfolioLightbox({ project, onClose, onCommission }: PortfolioLightboxProps) {
+function PortfolioLightboxInner({ project, onClose, onCommission }: PortfolioLightboxProps) {
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
@@ -32,7 +32,7 @@ export function PortfolioLightbox({ project, onClose, onCommission }: PortfolioL
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/88 p-4 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/88 p-4 sm:p-6 overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-labelledby="lightbox-project-title"
@@ -70,7 +70,7 @@ export function PortfolioLightbox({ project, onClose, onCommission }: PortfolioL
           </button>
         </div>
 
-        <div className="p-5 sm:p-7 space-y-6 max-h-[82vh] overflow-y-auto">
+        <div className="p-5 sm:p-7 space-y-6 max-h-[82vh] overflow-y-auto overscroll-contain touch-pan-y">
           <BeforeAfterSlider
             image={project.image}
             alt={project.title}
@@ -140,3 +140,5 @@ export function PortfolioLightbox({ project, onClose, onCommission }: PortfolioL
     </div>
   );
 }
+
+export const PortfolioLightbox = memo(PortfolioLightboxInner);

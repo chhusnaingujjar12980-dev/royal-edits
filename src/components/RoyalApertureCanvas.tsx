@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
@@ -78,7 +78,7 @@ function createRadialShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export function RoyalApertureCanvas({ className = '' }: RoyalApertureCanvasProps) {
+function RoyalApertureCanvasInner({ className = '' }: RoyalApertureCanvasProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const pointerTargetRef = useRef({ x: 0, y: 0 });
 
@@ -86,27 +86,36 @@ export function RoyalApertureCanvas({ className = '' }: RoyalApertureCanvasProps
     const container = mountRef.current;
     if (!container) return;
 
-    const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const prefersReducedMotion =
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+    const isCompact = window.innerWidth < 768 || isCoarsePointer;
     const isSoftwareGl = detectSoftwareWebGL();
+    const useShadows = !isSoftwareGl && !isCompact;
 
-    let width = Math.max(container.clientWidth, 320);
-    let height = Math.max(container.clientHeight, 320);
+    let width = Math.max(container.clientWidth, 280);
+    let height = Math.max(container.clientHeight, 280);
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
+      antialias: !isSoftwareGl && !isCompact,
       alpha: true,
-      powerPreference: 'high-performance',
+      powerPreference: isCompact ? 'default' : 'high-performance',
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.18;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(
+      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isCompact ? 1.5 : 2),
+    );
     renderer.setSize(width, height);
-    renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = useShadows;
+    if (useShadows) {
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    }
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
+    renderer.domElement.style.touchAction = 'pan-y';
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -129,9 +138,9 @@ export function RoyalApertureCanvas({ className = '' }: RoyalApertureCanvasProps
 
     const keyLight = new THREE.DirectionalLight(0xffe19c, 2.8);
     keyLight.position.set(5.5, 6.2, 6.5);
-    keyLight.castShadow = !isSoftwareGl;
-    if (!isSoftwareGl) {
-      keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.castShadow = useShadows;
+    if (useShadows) {
+      keyLight.shadow.mapSize.set(512, 512);
       keyLight.shadow.camera.near = 1;
       keyLight.shadow.camera.far = 22;
       keyLight.shadow.camera.left = -4.5;
@@ -208,18 +217,18 @@ export function RoyalApertureCanvas({ className = '' }: RoyalApertureCanvasProps
       }),
     );
 
+    // Avoid transmission render pass (eliminates a full second scene render every frame)
     const opticalGlassMat = registerMat(
       new THREE.MeshPhysicalMaterial({
         color: 0x1b2130,
-        metalness: 0.1,
+        metalness: 0.22,
         roughness: 0.08,
         transparent: true,
-        opacity: isSoftwareGl ? 0.38 : 0.42,
-        transmission: isSoftwareGl ? 0 : 0.75,
+        opacity: 0.36,
         ior: 1.54,
-        thickness: 0.6,
+        envMapIntensity: 1.6,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.06,
+        clearcoatRoughness: 0.05,
         depthWrite: false,
       }),
     );
@@ -245,14 +254,16 @@ export function RoyalApertureCanvas({ className = '' }: RoyalApertureCanvasProps
     scene.add(haloMesh);
 
     // 1. Primary Silhouette: Outer machined cinema barrel ring
-    const outerBarrelGeo = registerGeo(new THREE.TorusGeometry(2.05, 0.24, 24, 72));
+    const barrelRadial = isCompact ? 16 : 22;
+    const barrelTubular = isCompact ? 48 : 68;
+    const outerBarrelGeo = registerGeo(new THREE.TorusGeometry(2.05, 0.24, barrelRadial, barrelTubular));
     const outerBarrel = new THREE.Mesh(outerBarrelGeo, matteObsidianMat);
-    outerBarrel.castShadow = !isSoftwareGl;
-    outerBarrel.receiveShadow = !isSoftwareGl;
+    outerBarrel.castShadow = useShadows;
+    outerBarrel.receiveShadow = useShadows;
     heroGroup.add(outerBarrel);
 
     // Front & back gold bezel trims framing the obsidian barrel
-    const bezelTrimGeo = registerGeo(new THREE.TorusGeometry(2.04, 0.055, 16, 72));
+    const bezelTrimGeo = registerGeo(new THREE.TorusGeometry(2.04, 0.055, isCompact ? 10 : 14, barrelTubular));
     const frontTrim = new THREE.Mesh(bezelTrimGeo, brightGoldMat);
     frontTrim.position.z = 0.21;
     heroGroup.add(frontTrim);
@@ -281,7 +292,9 @@ export function RoyalApertureCanvas({ className = '' }: RoyalApertureCanvasProps
     const middleCollar = new THREE.Group();
     heroGroup.add(middleCollar);
 
-    const collarTorusGeo = registerGeo(new THREE.TorusGeometry(1.62, 0.11, 20, 64));
+    const collarTorusGeo = registerGeo(
+      new THREE.TorusGeometry(1.62, 0.11, isCompact ? 12 : 18, isCompact ? 44 : 60),
+    );
     const collarTorus = new THREE.Mesh(collarTorusGeo, satinGraphiteMat);
     collarTorus.position.z = 0.08;
     middleCollar.add(collarTorus);
@@ -337,7 +350,7 @@ export function RoyalApertureCanvas({ className = '' }: RoyalApertureCanvasProps
     }
 
     // 4. Optical Crystal Lens Element covering the inner core
-    const lensGeo = registerGeo(new THREE.CylinderGeometry(1.18, 1.18, 0.14, 48));
+    const lensGeo = registerGeo(new THREE.CylinderGeometry(1.18, 1.18, 0.14, isCompact ? 32 : 48));
     lensGeo.rotateX(Math.PI / 2);
     const lensMesh = new THREE.Mesh(lensGeo, opticalGlassMat);
     lensMesh.position.z = 0.24;
@@ -354,24 +367,25 @@ export function RoyalApertureCanvas({ className = '' }: RoyalApertureCanvasProps
     coreGem.scale.set(0.95, 1.22, 0.72);
     coreGroup.add(coreGem);
 
-    const coreRingGeo = registerGeo(new THREE.TorusGeometry(0.68, 0.03, 14, 48));
+    const coreRingGeo = registerGeo(new THREE.TorusGeometry(0.68, 0.03, isCompact ? 10 : 12, isCompact ? 32 : 44));
     const coreRing = new THREE.Mesh(coreRingGeo, brushedGoldMat);
     coreRing.rotation.x = 0.35;
     coreGroup.add(coreRing);
 
     // 6. Slender orbital gimbal arcs framing the sculpture in 3D space
-    const outerArcGeo = registerGeo(new THREE.TorusGeometry(2.72, 0.018, 12, 96, Math.PI * 1.45));
+    const arcSegs = isCompact ? 64 : 88;
+    const outerArcGeo = registerGeo(new THREE.TorusGeometry(2.72, 0.018, 10, arcSegs, Math.PI * 1.45));
     const outerArc = new THREE.Mesh(outerArcGeo, brightGoldMat);
     outerArc.rotation.set(0.65, -0.35, 0.4);
     heroGroup.add(outerArc);
 
-    const secondaryArcGeo = registerGeo(new THREE.TorusGeometry(2.96, 0.012, 10, 96, Math.PI * 0.95));
+    const secondaryArcGeo = registerGeo(new THREE.TorusGeometry(2.96, 0.012, 8, arcSegs, Math.PI * 0.95));
     const secondaryArc = new THREE.Mesh(secondaryArcGeo, brushedGoldMat);
     secondaryArc.rotation.set(-0.55, 0.5, 2.2);
     heroGroup.add(secondaryArc);
 
     // 7. Ambient golden cinema dust particles (InstancedMesh)
-    const particleCount = 36;
+    const particleCount = isCompact ? 20 : 32;
     const particleGeo = registerGeo(new THREE.OctahedronGeometry(0.032, 0));
     const particleMat = registerMat(
       new THREE.MeshBasicMaterial({
@@ -399,12 +413,21 @@ export function RoyalApertureCanvas({ className = '' }: RoyalApertureCanvasProps
     particles.frustumCulled = false;
     scene.add(particles);
 
-    // Pointer parallax handler
+    // Pointer parallax handler (desktop mouse/pen only; cached rect avoids forced layout reflows)
+    let isInView = true;
+    let isPageVisible = !document.hidden;
+    let cachedRect: DOMRect | null = container.getBoundingClientRect();
+    let rectDirty = false;
+
     const onPointerMove = (e: PointerEvent) => {
-      const rect = container.getBoundingClientRect();
-      if (rect.width === 0 || rect.height === 0) return;
-      const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+      if (e.pointerType === 'touch' || !isInView || !isPageVisible) return;
+      if (!cachedRect || rectDirty) {
+        cachedRect = container.getBoundingClientRect();
+        rectDirty = false;
+      }
+      if (cachedRect.width === 0 || cachedRect.height === 0) return;
+      const nx = ((e.clientX - cachedRect.left) / cachedRect.width) * 2 - 1;
+      const ny = ((e.clientY - cachedRect.top) / cachedRect.height) * 2 - 1;
       pointerTargetRef.current.x = THREE.MathUtils.clamp(nx, -1, 1);
       pointerTargetRef.current.y = THREE.MathUtils.clamp(ny, -1, 1);
     };
@@ -412,19 +435,30 @@ export function RoyalApertureCanvas({ className = '' }: RoyalApertureCanvasProps
       pointerTargetRef.current.x = 0;
       pointerTargetRef.current.y = 0;
     };
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    container.addEventListener('pointerleave', onPointerLeave, { passive: true });
+    const onScrollInvalidate = () => {
+      rectDirty = true;
+    };
+    if (!isCompact) {
+      window.addEventListener('pointermove', onPointerMove, { passive: true });
+      window.addEventListener('scroll', onScrollInvalidate, { passive: true });
+      container.addEventListener('pointerleave', onPointerLeave, { passive: true });
+    }
 
-    // Responsive resize observer
+    // Responsive resize observer (re-render immediately so setSize never leaves a blank frame)
     const handleResize = () => {
-      if (!mountRef.current) return;
-      width = Math.max(mountRef.current.clientWidth, 280);
-      height = Math.max(mountRef.current.clientHeight, 280);
+      if (!mountRef.current || disposed) return;
+      const nextW = Math.max(mountRef.current.clientWidth, 280);
+      const nextH = Math.max(mountRef.current.clientHeight, 280);
+      if (nextW === width && nextH === height) return;
+      width = nextW;
+      height = nextH;
+      rectDirty = true;
       const aspect = width / height;
       camera.aspect = aspect;
       camera.position.z = computeCameraZ(aspect);
       camera.updateProjectionMatrix();
       renderer.setSize(width, height);
+      renderer.render(scene, camera);
     };
     const resizeObserver = new ResizeObserver(handleResize);
     resizeObserver.observe(container);
@@ -435,9 +469,13 @@ export function RoyalApertureCanvas({ className = '' }: RoyalApertureCanvasProps
     }
 
     // Pose update helper
-    let startTime = performance.now();
+    const startTime = performance.now();
+    const minFrameIntervalMs = isCompact ? 33 : 0;
+    let lastRenderAt = 0;
     let frameId = 0;
+    let timeoutId = 0;
     let disposed = false;
+    let running = false;
 
     const updateScene = (elapsed: number) => {
       const motion = prefersReducedMotion ? 0 : elapsed;
@@ -473,55 +511,121 @@ export function RoyalApertureCanvas({ className = '' }: RoyalApertureCanvasProps
       particles.instanceMatrix.needsUpdate = true;
     };
 
+    const stopLoop = () => {
+      running = false;
+      cancelAnimationFrame(frameId);
+      clearTimeout(timeoutId);
+      frameId = 0;
+      timeoutId = 0;
+    };
+
     const afterDraw = (cb: () => void) => {
       const gl = renderer.getContext() as WebGL2RenderingContext;
       if (typeof gl.fenceSync === 'function') {
         const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl.flush();
         const poll = () => {
-          if (disposed) {
+          if (disposed || !running) {
             if (sync) gl.deleteSync(sync);
             return;
           }
           const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
           if (state === gl.UNSIGNALED) {
-            frameId = window.setTimeout(poll, 5);
+            timeoutId = window.setTimeout(poll, 8);
           } else {
             if (sync) gl.deleteSync(sync);
-            frameId = window.setTimeout(cb, 80);
+            timeoutId = window.setTimeout(cb, 100);
           }
         };
-        frameId = window.setTimeout(poll, 5);
+        timeoutId = window.setTimeout(poll, 8);
       } else {
-        frameId = window.setTimeout(cb, 120);
+        timeoutId = window.setTimeout(cb, 140);
       }
     };
 
-    const tick = () => {
-      if (disposed) return;
-      const elapsed = (performance.now() - startTime) * 0.001;
+    const tick = (now = performance.now()) => {
+      if (disposed || !running) return;
+      if (minFrameIntervalMs > 0 && now - lastRenderAt < minFrameIntervalMs) {
+        frameId = requestAnimationFrame(tick);
+        return;
+      }
+      lastRenderAt = now;
+      const elapsed = (now - startTime) * 0.001;
       updateScene(elapsed);
       renderer.render(scene, camera);
 
-      if (prefersReducedMotion) return;
+      if (prefersReducedMotion) {
+        running = false;
+        return;
+      }
       if (isSoftwareGl) {
-        afterDraw(tick);
+        afterDraw(() => tick(performance.now()));
       } else {
         frameId = requestAnimationFrame(tick);
       }
     };
 
-    // Kick off initial frame cleanly
+    const startLoop = () => {
+      if (disposed || running || prefersReducedMotion) return;
+      if (!isInView || !isPageVisible) return;
+      running = true;
+      frameId = requestAnimationFrame(tick);
+    };
+
+    // Pause WebGL completely while hero is scrolled offscreen or tab is hidden
+    const visibilityObserver =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              const entry = entries[0];
+              isInView = Boolean(entry?.isIntersecting);
+              if (isInView && isPageVisible) {
+                rectDirty = true;
+                startLoop();
+              } else {
+                stopLoop();
+              }
+            },
+            { threshold: 0 },
+          )
+        : null;
+    visibilityObserver?.observe(container);
+
+    const onVisibilityChange = () => {
+      isPageVisible = !document.hidden;
+      if (isInView && isPageVisible) {
+        startLoop();
+      } else {
+        stopLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    // Render initial hero frame immediately, then run loop only while visible
     heroGroup.rotation.set(0.12, -0.26, 0);
-    tick();
+    updateScene(0);
+    renderer.render(scene, camera);
+    lastRenderAt = performance.now();
+    if (!prefersReducedMotion && isInView && isPageVisible) {
+      running = true;
+      if (isSoftwareGl) {
+        afterDraw(() => tick(performance.now()));
+      } else {
+        frameId = requestAnimationFrame(tick);
+      }
+    }
 
     return () => {
       disposed = true;
-      cancelAnimationFrame(frameId);
-      clearTimeout(frameId);
+      stopLoop();
+      visibilityObserver?.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       resizeObserver.disconnect();
-      window.removeEventListener('pointermove', onPointerMove);
-      container.removeEventListener('pointerleave', onPointerLeave);
+      if (!isCompact) {
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('scroll', onScrollInvalidate);
+        container.removeEventListener('pointerleave', onPointerLeave);
+      }
       disposables.forEach((d) => d.dispose());
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
@@ -534,8 +638,10 @@ export function RoyalApertureCanvas({ className = '' }: RoyalApertureCanvasProps
     <div
       ref={mountRef}
       data-testid="royal-3d-canvas"
-      className={`relative w-full h-full select-none ${className}`}
+      className={`relative w-full h-full select-none touch-pan-y ${className}`}
       aria-label="Interactive 3D Royal Edits gold cinema aperture sculpture"
     />
   );
 }
+
+export const RoyalApertureCanvas = memo(RoyalApertureCanvasInner);

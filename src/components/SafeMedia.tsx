@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Film } from 'lucide-react';
 
 interface SafeMediaProps {
@@ -7,14 +7,16 @@ interface SafeMediaProps {
   className?: string;
   fallbackTitle?: string;
   style?: React.CSSProperties;
+  priority?: boolean;
 }
 
-export function SafeMedia({
+function SafeMediaInner({
   src,
   alt,
   className = '',
   fallbackTitle = 'ROYAL EDITS',
   style,
+  priority = false,
 }: SafeMediaProps) {
   const [failed, setFailed] = useState(false);
 
@@ -39,8 +41,11 @@ export function SafeMedia({
       onError={() => setFailed(true)}
       className={className}
       style={style}
-      loading="eager"
+      loading={priority ? 'eager' : 'lazy'}
+      fetchPriority={priority ? 'high' : 'auto'}
       decoding="async"
     />
   );
 }
+
+export const SafeMedia = memo(SafeMediaInner);

@@ -22,10 +22,19 @@
     color: #f5f1e8;
     font-family: var(--font-sans);
     overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
 
   body {
     overflow-x: clip;
+    overscroll-behavior-y: auto;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  a,
+  button {
+    touch-action: manipulation;
   }
 
   h1,
@@ -65,7 +74,7 @@
   border: 1px solid rgba(245, 241, 232, 0.08);
 }
 
-/* Infinite marquee ribbon */
+/* Infinite marquee ribbon — GPU-composited and isolated so scrolling never repaints it */
 @keyframes marquee-scroll {
   from {
     transform: translate3d(0, 0, 0);
@@ -77,17 +86,25 @@
 
 .animate-marquee {
   animation: marquee-scroll 34s linear infinite;
+  backface-visibility: hidden;
+  will-change: transform;
 }
 
-.animate-marquee:hover {
+.animate-marquee:hover,
+.animate-marquee[data-paused='true'] {
   animation-play-state: paused;
+}
+
+/* Isolate heavy animated sections from triggering page-wide repaints */
+.paint-isolate {
+  contain: layout style paint;
 }
 
 /* Cinematic reveal (only transform & opacity, zero layout shift) */
 @keyframes subtle-rise {
   from {
     opacity: 0;
-    transform: translate3d(0, 14px, 0);
+    transform: translate3d(0, 12px, 0);
   }
   to {
     opacity: 1;
@@ -96,7 +113,7 @@
 }
 
 .animate-rise {
-  animation: subtle-rise 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: subtle-rise 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes modal-in {
@@ -111,7 +128,7 @@
 }
 
 .animate-modal-in {
-  animation: modal-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: modal-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -119,6 +136,7 @@
   .animate-rise,
   .animate-modal-in {
     animation: none;
+    will-change: auto;
   }
   html {
     scroll-behavior: auto;

@@ -1,40 +1,51 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { RoyalLogo } from './RoyalLogo';
 
 interface NavbarProps {
   onBookClick: () => void;
+  onNavigate?: (id: string) => void;
 }
 
 const NAV_LINKS = [
-  { href: '#services', label: 'Services' },
-  { href: '#grading', label: 'Grading' },
-  { href: '#portfolio', label: 'Portfolio' },
-  { href: '#contact', label: 'Contact' },
+  { href: '#services', id: 'services', label: 'Services' },
+  { href: '#grading', id: 'grading', label: 'Grading' },
+  { href: '#portfolio', id: 'portfolio', label: 'Portfolio' },
+  { href: '#contact', id: 'contact', label: 'Contact' },
 ];
 
-export function Navbar({ onBookClick }: NavbarProps) {
+function NavbarInner({ onBookClick, onNavigate }: NavbarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
+    if (!menuOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMenuOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [menuOpen]);
 
   const handleMobileAction = () => {
     setMenuOpen(false);
     onBookClick();
   };
 
+  const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>, id: string) => {
+    setMenuOpen(false);
+    if (onNavigate) {
+      e.preventDefault();
+      onNavigate(id);
+    }
+  };
+
   return (
-    <header className="sticky top-0 z-40 h-16 bg-[#070709]/95 border-b border-[#D4AF37]/15">
+    <header className="sticky top-0 z-40 h-16 bg-[#070709]/95 border-b border-[#D4AF37]/15 transform-gpu">
       <div className="max-w-7xl mx-auto h-full px-5 sm:px-8 flex items-center justify-between gap-8">
         {/* Zone 1: Single-line Brand Wordmark */}
         <a
           href="#top"
+          onClick={(e) => handleLinkClick(e, 'top')}
           className="inline-flex items-center whitespace-nowrap shrink-0 focus-visible:rounded"
           aria-label="ROYAL EDITS Home"
         >
@@ -47,6 +58,7 @@ export function Navbar({ onBookClick }: NavbarProps) {
             <a
               key={link.href}
               href={link.href}
+              onClick={(e) => handleLinkClick(e, link.id)}
               className="hover:text-[#EDD27B] transition-colors duration-200 whitespace-nowrap shrink-0 py-1 relative after:content-[''] after:absolute after:left-0 after:bottom-0 after:h-px after:w-0 after:bg-[#D4AF37] hover:after:w-full after:transition-[width] after:duration-200"
             >
               {link.label}
@@ -88,7 +100,7 @@ export function Navbar({ onBookClick }: NavbarProps) {
               <a
                 key={link.href}
                 href={link.href}
-                onClick={() => setMenuOpen(false)}
+                onClick={(e) => handleLinkClick(e, link.id)}
                 className="py-3.5 min-h-[44px] flex items-center text-[15px] text-[#F5F1E8] hover:text-[#EDD27B] transition-colors"
               >
                 {link.label}
@@ -107,3 +119,5 @@ export function Navbar({ onBookClick }: NavbarProps) {
     </header>
   );
 }
+
+export const Navbar = memo(NavbarInner);

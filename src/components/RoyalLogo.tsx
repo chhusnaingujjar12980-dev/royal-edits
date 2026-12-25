@@ -1,9 +1,12 @@
+import { memo, useId } from 'react';
+
 interface RoyalLogoProps {
   className?: string;
   size?: 'sm' | 'md';
 }
 
-export function RoyalLogo({ className = '', size = 'md' }: RoyalLogoProps) {
+function RoyalLogoInner({ className = '', size = 'md' }: RoyalLogoProps) {
+  const gradId = useId();
   const iconSize = size === 'sm' ? 'h-6 w-6' : 'h-7 w-7';
   const textClass =
     size === 'sm' ? 'text-[15px] tracking-[0.2em]' : 'text-[17px] tracking-[0.22em]';
@@ -18,7 +21,7 @@ export function RoyalLogo({ className = '', size = 'md' }: RoyalLogoProps) {
         aria-hidden="true"
       >
         <defs>
-          <linearGradient id="royalGoldGrad" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+          <linearGradient id={gradId} x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#9A761C" />
             <stop offset="45%" stopColor="#F1D67A" />
             <stop offset="78%" stopColor="#D4AF37" />
@@ -32,14 +35,14 @@ export function RoyalLogo({ className = '', size = 'md' }: RoyalLogoProps) {
           height="34"
           rx="8"
           fill="#0D0D11"
-          stroke="url(#royalGoldGrad)"
+          stroke={`url(#${gradId})`}
           strokeWidth="1.5"
         />
         <path
           d="M11 26L10 15.5L16 20L20 12.5L24 20L30 15.5L29 26H11Z"
-          fill="url(#royalGoldGrad)"
+          fill={`url(#${gradId})`}
         />
-        <rect x="11" y="27.5" width="18" height="2" rx="1" fill="url(#royalGoldGrad)" />
+        <rect x="11" y="27.5" width="18" height="2" rx="1" fill={`url(#${gradId})`} />
         <path d="M20 17.5L22.6 22H17.4L20 17.5Z" fill="#0D0D11" />
       </svg>
       <span
@@ -50,3 +53,5 @@ export function RoyalLogo({ className = '', size = 'md' }: RoyalLogoProps) {
     </span>
   );
 }
+
+export const RoyalLogo = memo(RoyalLogoInner);
