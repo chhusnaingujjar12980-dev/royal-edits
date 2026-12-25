@@ -5,10 +5,7 @@ import {
   Loader2,
   Mail,
   MessageCircle,
-  Pencil,
-  RotateCcw,
   Send,
-  X,
 } from 'lucide-react';
 import { PLAN_TIERS, SERVICES, STUDIO_CONTACT } from '../data/studioData';
 import {
@@ -21,7 +18,6 @@ import {
   INQUIRY_FIELD_LIMITS,
   MAX_UPLOAD_FILES,
   validateInquiryForm,
-  validateStudioContact,
   type EditableStudioContact,
   type InquiryFormData,
   type UploadedFileEntry,
@@ -39,8 +35,6 @@ export interface InquiryPrefill {
 interface ContactSectionProps {
   prefill?: InquiryPrefill | null;
   studioContact: EditableStudioContact;
-  onUpdateStudioContact: (next: EditableStudioContact) => void;
-  onResetStudioContact: () => void;
 }
 
 const INITIAL_FORM_DATA: InquiryFormData = {
@@ -69,8 +63,6 @@ interface PreparedWhatsAppDraft {
 function ContactSectionInner({
   prefill = null,
   studioContact,
-  onUpdateStudioContact,
-  onResetStudioContact,
 }: ContactSectionProps) {
   const [formData, setFormData] = useState<InquiryFormData>(INITIAL_FORM_DATA);
   const [errors, setErrors] = useState<Partial<Record<keyof InquiryFormData, string>>>({});
@@ -86,7 +78,6 @@ function ContactSectionInner({
     setDraft(null);
   }, [prefill]);
   const [draft, setDraft] = useState<PreparedWhatsAppDraft | null>(null);
-  const [copiedPhone, setCopiedPhone] = useState(false);
   const [copiedMessage, setCopiedMessage] = useState(false);
   const [mediaItems, setMediaItems] = useState<SelectedMediaItem[]>([]);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -109,13 +100,6 @@ function ContactSectionInner({
     };
   }, []);
 
-  // Editable studio WhatsApp & business email state
-  const [isEditingContact, setIsEditingContact] = useState(false);
-  const [draftContact, setDraftContact] = useState<EditableStudioContact>(studioContact);
-  const [contactErrors, setContactErrors] = useState<
-    Partial<Record<keyof EditableStudioContact, string>>
-  >({});
-  const [contactSavedNotice, setContactSavedNotice] = useState(false);
 
   const selectedService = SERVICES.find((s) => s.id === formData.serviceId) ?? SERVICES[0];
   const selectedPlan = PLAN_TIERS.find((p) => p.id === formData.planId);
@@ -301,16 +285,6 @@ function ContactSectionInner({
     setUploadError(null);
   }, []);
 
-  const handleCopyPhone = async () => {
-    try {
-      await navigator.clipboard.writeText(studioContact.whatsappDisplay);
-      setCopiedPhone(true);
-      window.setTimeout(() => setCopiedPhone(false), 2200);
-    } catch {
-      setCopiedPhone(false);
-    }
-  };
-
   const handleCopyMessage = async () => {
     if (!preparedMessage) return;
     try {
@@ -320,48 +294,6 @@ function ContactSectionInner({
     } catch {
       setCopiedMessage(false);
     }
-  };
-
-  const handleOpenContactEdit = () => {
-    setDraftContact(studioContact);
-    setContactErrors({});
-    setContactSavedNotice(false);
-    setIsEditingContact(true);
-  };
-
-  const handleCancelContactEdit = () => {
-    setDraftContact(studioContact);
-    setContactErrors({});
-    setIsEditingContact(false);
-  };
-
-  const handleSaveContactEdit = () => {
-    const cleaned: EditableStudioContact = {
-      whatsappDisplay: draftContact.whatsappDisplay.trim(),
-      email: draftContact.email.trim(),
-    };
-    const validation = validateStudioContact(cleaned);
-    if (!validation.valid) {
-      setContactErrors(validation.errors);
-      return;
-    }
-    onUpdateStudioContact(cleaned);
-    setContactErrors({});
-    setIsEditingContact(false);
-    setContactSavedNotice(true);
-    window.setTimeout(() => setContactSavedNotice(false), 3000);
-  };
-
-  const handleResetContactDetails = () => {
-    onResetStudioContact();
-    setDraftContact({
-      whatsappDisplay: STUDIO_CONTACT.whatsappDisplay,
-      email: STUDIO_CONTACT.email,
-    });
-    setContactErrors({});
-    setIsEditingContact(false);
-    setContactSavedNotice(true);
-    window.setTimeout(() => setContactSavedNotice(false), 3000);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -556,187 +488,35 @@ function ContactSectionInner({
               </div>
             </div>
 
-            {/* Direct WhatsApp & Contact Details */}
-            <div className="space-y-3">
+            {/* Customer Support (private WhatsApp link — phone number never displayed publicly) */}
+            <div className="space-y-4">
               <a
                 href={directWhatsAppUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full min-h-[50px] px-6 py-3 rounded-md bg-gold-metallic text-[#070709] text-[14px] font-semibold inline-flex items-center justify-center gap-2.5 transition-transform active:scale-[0.98]"
+                className="w-full min-h-[50px] px-6 py-3 rounded-md bg-gold-metallic text-[#070709] text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-transform active:scale-[0.98]"
               >
-                <MessageCircle className="w-4.5 h-4.5" aria-hidden="true" />
-                <span>Chat on WhatsApp Now</span>
+                <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Customer Support</span>
               </a>
 
-              {isEditingContact ? (
-                <div className="rounded-md bg-[#14141A] royal-hairline p-4 space-y-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12px] tracking-[0.08em] text-[#EDD27B] uppercase">
-                      Edit Studio Contact Details
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleCancelContactEdit}
-                      aria-label="Cancel editing studio contact details"
-                      className="inline-flex items-center justify-center w-8 h-8 rounded text-[#A9A295] hover:text-[#F5F1E8] transition-colors cursor-pointer"
+              <div className="flex items-start justify-between gap-3 px-1 pt-1 text-[14px] text-[#A9A295]">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <Mail
+                    className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <div className="space-y-0.5 min-w-0">
+                    <a
+                      href={`mailto:${studioContact.email}`}
+                      className="block text-[#F5F1E8] hover:text-[#EDD27B] transition-colors break-all"
                     >
-                      <X className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="studio-whatsapp-edit"
-                      className="block text-[12px] text-[#D7D1C5]"
-                    >
-                      WhatsApp Studio Line
-                    </label>
-                    <input
-                      id="studio-whatsapp-edit"
-                      type="tel"
-                      value={draftContact.whatsappDisplay}
-                      onChange={(e) => {
-                        setDraftContact((prev) => ({
-                          ...prev,
-                          whatsappDisplay: e.target.value,
-                        }));
-                        if (contactErrors.whatsappDisplay) {
-                          setContactErrors((prev) => ({ ...prev, whatsappDisplay: undefined }));
-                        }
-                      }}
-                      placeholder="+923455738006"
-                      aria-invalid={Boolean(contactErrors.whatsappDisplay)}
-                      className="w-full min-h-[44px] px-3.5 rounded-md bg-[#0D0D11] border border-white/12 text-[#F5F1E8] font-mono tabular-nums text-[13px] focus:border-[#D4AF37] transition-colors"
-                    />
-                    {contactErrors.whatsappDisplay && (
-                      <p className="text-[12px] text-[#F29B7E]" role="alert">
-                        {contactErrors.whatsappDisplay}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="studio-email-edit"
-                      className="block text-[12px] text-[#D7D1C5]"
-                    >
-                      Business Email
-                    </label>
-                    <input
-                      id="studio-email-edit"
-                      type="email"
-                      value={draftContact.email}
-                      onChange={(e) => {
-                        setDraftContact((prev) => ({ ...prev, email: e.target.value }));
-                        if (contactErrors.email) {
-                          setContactErrors((prev) => ({ ...prev, email: undefined }));
-                        }
-                      }}
-                      placeholder="bookings@royaledits.studio"
-                      aria-invalid={Boolean(contactErrors.email)}
-                      className="w-full min-h-[44px] px-3.5 rounded-md bg-[#0D0D11] border border-white/12 text-[#F5F1E8] text-[13px] focus:border-[#D4AF37] transition-colors"
-                    />
-                    {contactErrors.email && (
-                      <p className="text-[12px] text-[#F29B7E]" role="alert">
-                        {contactErrors.email}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={handleSaveContactEdit}
-                      className="flex-1 min-h-[42px] px-4 py-2 rounded-md bg-gold-metallic text-[#070709] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Save</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleCancelContactEdit}
-                      className="min-h-[42px] px-4 py-2 rounded-md royal-hairline-muted text-[#F5F1E8] text-[13px] hover:border-[#D4AF37]/40 transition-colors cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleResetContactDetails}
-                      className="min-h-[42px] px-3 py-2 rounded-md text-[12px] text-[#A9A295] hover:text-[#EDD27B] inline-flex items-center gap-1 transition-colors cursor-pointer"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Reset</span>
-                    </button>
+                      {studioContact.email}
+                    </a>
+                    <span className="block text-[13px]">{STUDIO_CONTACT.locations}</span>
                   </div>
                 </div>
-              ) : (
-                <>
-                  <div className="flex items-center justify-between gap-2 px-4 py-3 rounded-md bg-[#14141A] royal-hairline-muted text-[14px]">
-                    <div className="min-w-0">
-                      <span className="block text-[12px] text-[#A9A295]">WhatsApp Studio Line</span>
-                      <span className="font-mono tabular-nums text-[#F5F1E8] break-all">
-                        {studioContact.whatsappDisplay}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={handleCopyPhone}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[40px] rounded text-[12px] text-[#EDD27B] hover:bg-white/5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        {copiedPhone ? (
-                          <>
-                            <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>Copied</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>Copy</span>
-                          </>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleOpenContactEdit}
-                        aria-label="Edit WhatsApp number and business email"
-                        className="inline-flex items-center gap-1 px-2.5 py-2 min-h-[40px] rounded text-[12px] text-[#A9A295] hover:text-[#EDD27B] hover:bg-white/5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Edit</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex items-start justify-between gap-3 px-1 pt-1 text-[14px] text-[#A9A295]">
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      <Mail
-                        className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5"
-                        aria-hidden="true"
-                      />
-                      <div className="space-y-0.5 min-w-0">
-                        <a
-                          href={`mailto:${studioContact.email}`}
-                          className="block text-[#F5F1E8] hover:text-[#EDD27B] transition-colors break-all"
-                        >
-                          {studioContact.email}
-                        </a>
-                        <span className="block text-[13px]">{STUDIO_CONTACT.locations}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {contactSavedNotice && (
-                    <p
-                      className="text-[12px] text-[#EDD27B] px-1"
-                      role="status"
-                      aria-live="polite"
-                    >
-                      Studio contact details updated.
-                    </p>
-                  )}
-                </>
-              )}
+              </div>
             </div>
           </div>
 
@@ -761,11 +541,9 @@ function ContactSectionInner({
                   <p className="text-[15px] text-[#A9A295] leading-relaxed">
                     Your inquiry has <span className="text-[#F5F1E8]">not been sent yet</span>. We
                     prepared your message for{' '}
-                    <span className="font-mono text-[#EDD27B]">
-                      {studioContact.whatsappDisplay}
-                    </span>
-                    —review and tap <strong className="font-semibold text-[#F5F1E8]">Send</strong>{' '}
-                    inside WhatsApp.
+                    <span className="text-[#EDD27B] font-medium">Customer Support</span>—review and
+                    tap <strong className="font-semibold text-[#F5F1E8]">Send</strong> inside
+                    WhatsApp.
                     {draft.localFileNames.length > 0 && (
                       <>
                         {' '}
@@ -815,8 +593,8 @@ function ContactSectionInner({
                     rel="noopener noreferrer"
                     className="flex-1 min-h-[48px] px-6 py-3 rounded-md bg-gold-metallic text-[#070709] text-[14px] font-semibold inline-flex items-center justify-center gap-2"
                   >
-                    <MessageCircle className="w-4 h-4" aria-hidden="true" />
-                    <span>Open WhatsApp Chat</span>
+                    <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Customer Support</span>
                   </a>
                   <button
                     type="button"
@@ -866,7 +644,7 @@ function ContactSectionInner({
                       maxLength={INQUIRY_FIELD_LIMITS.whatsapp}
                       value={formData.whatsapp}
                       onChange={(e) => updateField('whatsapp', e.target.value)}
-                      placeholder="+923455738006"
+                      placeholder="Your number with country code"
                       autoComplete="tel"
                       aria-invalid={Boolean(errors.whatsapp)}
                       className="w-full min-h-[46px] px-4 rounded-md bg-[#0D0D11] border border-white/12 text-[#F5F1E8] placeholder:text-[#6E685D] text-[14px] focus:border-[#D4AF37] transition-colors"

@@ -3,7 +3,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   Check,
-  MessageCircle,
   Play,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -24,7 +23,6 @@ import {
   filterPortfolioProjects,
   formatPkr,
   parseStoredStudioContact,
-  sanitizeWhatsAppDigits,
   type EditableStudioContact,
   type PortfolioCategory,
   type PortfolioItem,
@@ -79,7 +77,7 @@ export default function App() {
   const [selectedProject, setSelectedProject] = useState<PortfolioItem | null>(null);
   const [activeSceneId, setActiveSceneId] = useState<string>(GRADING_SCENES[0].id);
   const [activeGradeId, setActiveGradeId] = useState<string>(GRADE_PRESETS[0].id);
-  const [studioContact, setStudioContact] = useState<EditableStudioContact>(() => {
+  const [studioContact] = useState<EditableStudioContact>(() => {
     try {
       return parseStoredStudioContact(
         window.localStorage.getItem(STUDIO_CONTACT_STORAGE_KEY),
@@ -90,24 +88,6 @@ export default function App() {
     }
   });
   const [prefill, setPrefill] = useState<InquiryPrefill | null>(null);
-
-  const handleUpdateStudioContact = useCallback((next: EditableStudioContact) => {
-    setStudioContact(next);
-    try {
-      window.localStorage.setItem(STUDIO_CONTACT_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // ignore storage quota errors
-    }
-  }, []);
-
-  const handleResetStudioContact = useCallback(() => {
-    setStudioContact(DEFAULT_STUDIO_CONTACT);
-    try {
-      window.localStorage.removeItem(STUDIO_CONTACT_STORAGE_KEY);
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
 
   const filteredProjects = useMemo(
     () => filterPortfolioProjects(PORTFOLIO_ITEMS, activeCategory),
@@ -121,14 +101,6 @@ export default function App() {
   const activeGrade = useMemo(
     () => GRADE_PRESETS.find((g) => g.id === activeGradeId) ?? GRADE_PRESETS[0],
     [activeGradeId],
-  );
-
-  const floatingWhatsAppUrl = useMemo(
-    () =>
-      `https://wa.me/${sanitizeWhatsAppDigits(studioContact.whatsappDisplay)}?text=${encodeURIComponent(
-        'Hello ROYAL EDITS, I would like to discuss a video editing project.',
-      )}`,
-    [studioContact.whatsappDisplay],
   );
 
   const scrollToSection = useCallback((id: string) => {
@@ -809,12 +781,7 @@ export default function App() {
         </section>
 
         {/* CONTACT & WHATSAPP BOOKING */}
-        <ContactSection
-          prefill={prefill}
-          studioContact={studioContact}
-          onUpdateStudioContact={handleUpdateStudioContact}
-          onResetStudioContact={handleResetStudioContact}
-        />
+        <ContactSection prefill={prefill} studioContact={studioContact} />
       </main>
 
       {/* QUIET FOOTER */}
@@ -851,17 +818,6 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Compact Floating WhatsApp Button (strictly single corner action) */}
-      <a
-        href={floatingWhatsAppUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="Chat with ROYAL EDITS on WhatsApp"
-        className="fixed bottom-5 right-5 z-30 h-13 w-13 sm:w-auto sm:px-4 rounded-full bg-gold-metallic text-[#070709] shadow-[0_10px_30px_rgba(0,0,0,0.65)] inline-flex items-center justify-center gap-2 font-semibold text-[13px] transition-transform duration-150 hover:scale-[1.03] active:scale-[0.97] transform-gpu"
-      >
-        <MessageCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
-        <span className="hidden sm:inline whitespace-nowrap">WhatsApp</span>
-      </a>
 
       {/* Accessible Fullscreen Portfolio Lightbox */}
       <PortfolioLightbox
