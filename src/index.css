@@ -1,0 +1,126 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Cinzel", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-obsidian: #070709;
+  --color-charcoal: #0d0d11;
+  --color-graphite: #14141a;
+  --color-surface: #1a1a22;
+  --color-ivory: #f5f1e8;
+  --color-sand: #a9a295;
+  --color-gold: #d4af37;
+  --color-gold-light: #edd27b;
+  --color-gold-dark: #9a761c;
+}
+
+@layer base {
+  html {
+    background-color: #070709;
+    color: #f5f1e8;
+    font-family: var(--font-sans);
+    overflow-x: clip;
+  }
+
+  body {
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #d4af37;
+    outline-offset: 2px;
+  }
+}
+
+/* Luxury brushed gold text utility (strictly for primary display emphasis) */
+.text-gold-gradient {
+  background: linear-gradient(125deg, #b88c24 0%, #f3da8a 44%, #d4af37 72%, #9a761c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.bg-gold-metallic {
+  background: linear-gradient(130deg, #b88d25 0%, #e9cd72 52%, #c99d2c 100%);
+}
+
+.bg-gold-metallic:hover {
+  background: linear-gradient(130deg, #c99d2c 0%, #f4dd8e 52%, #d4af37 100%);
+}
+
+/* Subtle hairline card border with gentle specular gold hover */
+.royal-hairline {
+  border: 1px solid rgba(212, 175, 55, 0.16);
+}
+
+.royal-hairline-muted {
+  border: 1px solid rgba(245, 241, 232, 0.08);
+}
+
+/* Infinite marquee ribbon */
+@keyframes marquee-scroll {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-marquee {
+  animation: marquee-scroll 34s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+/* Cinematic reveal (only transform & opacity, zero layout shift) */
+@keyframes subtle-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-rise {
+  animation: subtle-rise 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-modal-in {
+  animation: modal-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee,
+  .animate-rise,
+  .animate-modal-in {
+    animation: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
