@@ -77,24 +77,19 @@ test('filterPortfolioProjects returns all or matching category items', () => {
 test('validateInquiryForm catches missing or invalid fields and accepts valid input', () => {
   const emptyForm: InquiryFormData = {
     name: ' ',
-    whatsapp: '123',
     serviceId: 'reels',
     planId: 'creator',
-    urgentTurnaround: false,
     brief: 'too short',
   };
   const invalid = validateInquiryForm(emptyForm);
   assert.equal(invalid.valid, false);
   assert.ok(invalid.errors.name);
-  assert.ok(invalid.errors.whatsapp);
   assert.ok(invalid.errors.brief);
 
   const validForm: InquiryFormData = {
     name: 'Tariq Mahmood',
-    whatsapp: '+971 50 123 4567',
     serviceId: 'grading',
     planId: 'flagship',
-    urgentTurnaround: true,
     brief: 'Need 4K DaVinci color grading and sound mix for our luxury launch film.',
   };
   const valid = validateInquiryForm(validForm);
@@ -105,10 +100,9 @@ test('validateInquiryForm catches missing or invalid fields and accepts valid in
 test('buildWhatsAppUrl includes uploaded cloud links or local filenames without email or Drive fields', () => {
   const uploadedMessage = buildWhatsAppMessage({
     name: 'Sara Khan',
-    whatsapp: '+923001112233',
     serviceTitle: 'Reels & TikTok Editing',
-    planName: 'Studio Retainer',
-    deliveryWindow: '24-Hour Express Delivery',
+    planName: 'Monthly Editing Plan',
+    deliveryWindow: '48–72 Hours',
     totalPrice: 8000,
     uploadedFiles: [
       {
@@ -125,6 +119,7 @@ test('buildWhatsAppUrl includes uploaded cloud links or local filenames without 
   assert.match(uploadedMessage, /Estimated Budget: Rs\. 8,000 PKR/);
   assert.doesNotMatch(uploadedMessage, /USD|\$/);
   assert.doesNotMatch(uploadedMessage, /Email:/);
+  assert.doesNotMatch(uploadedMessage, /WhatsApp Number:/);
   assert.match(uploadedMessage, /Uploaded Footage & Photos:/);
   assert.match(uploadedMessage, /hero_clip\.mp4 \(12\.0 MB\): https:\/\/res\.cloudinary\.com\//);
 
@@ -144,18 +139,12 @@ test('buildWhatsAppUrl includes uploaded cloud links or local filenames without 
   assert.ok(url.startsWith('https://wa.me/923455738006?text='));
 });
 
-test('computeEstimateSummary calculates rush fee accurately in PKR', () => {
-  const standard = computeEstimateSummary(2000, false, '48–72 Hours');
-  assert.equal(standard.rushFee, 0);
+test('computeEstimateSummary returns base PKR price without any rush fee', () => {
+  const standard = computeEstimateSummary(2000, '48–72 Hours');
+  assert.equal(standard.basePrice, 2000);
   assert.equal(standard.totalPrice, 2000);
   assert.equal(standard.currency, 'PKR');
   assert.equal(standard.deliveryWindow, '48–72 Hours');
-
-  const rush = computeEstimateSummary(2000, true, '48–72 Hours');
-  assert.equal(rush.rushFee, 700);
-  assert.equal(rush.totalPrice, 2700);
-  assert.equal(rush.currency, 'PKR');
-  assert.equal(rush.deliveryWindow, '24-Hour Express Delivery');
 });
 
 test('generateReferenceCode produces deterministic RE-prefixed codes', () => {

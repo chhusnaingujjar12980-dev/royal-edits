@@ -326,7 +326,7 @@ export const PLAN_TIERS: PlanTier[] = [
   },
   {
     id: 'flagship',
-    name: 'YouTube Flagship',
+    name: 'YouTube Premium',
     price: 3500,
     cadence: '2 long-form + 4 reels',
     idealFor: 'Established channels and founders building authority with cinema-grade episodes.',
@@ -342,7 +342,7 @@ export const PLAN_TIERS: PlanTier[] = [
   },
   {
     id: 'retainer',
-    name: 'Studio Retainer',
+    name: 'Monthly Editing Plan',
     price: 8000,
     cadence: 'month',
     idealFor: 'Luxury brands, agencies & media houses needing continuous international output.',

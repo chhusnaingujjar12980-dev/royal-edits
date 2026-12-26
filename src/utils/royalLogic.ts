@@ -72,10 +72,8 @@ export interface PlanTier {
 
 export interface InquiryFormData {
   name: string;
-  whatsapp: string;
   serviceId: string;
   planId: string;
-  urgentTurnaround: boolean;
   brief: string;
 }
 
@@ -93,7 +91,6 @@ export interface InquiryValidationResult {
 
 export interface EstimateSummary {
   basePrice: number;
-  rushFee: number;
   totalPrice: number;
   deliveryWindow: string;
   currency: 'PKR';
@@ -120,18 +117,10 @@ export function filterPortfolioProjects(
 export function validateInquiryForm(data: InquiryFormData): InquiryValidationResult {
   const errors: Partial<Record<keyof InquiryFormData, string>> = {};
   const trimmedName = data.name.trim();
-  const trimmedWhatsapp = data.whatsapp.trim();
   const trimmedBrief = data.brief.trim();
 
   if (trimmedName.length < 2) {
     errors.name = 'Please enter your full name or brand name.';
-  }
-
-  if (trimmedWhatsapp.length > 0) {
-    const digits = trimmedWhatsapp.replace(/\D/g, '');
-    if (digits.length < 7 || digits.length > 15) {
-      errors.whatsapp = 'Include country code and 7 to 15 digits.';
-    }
   }
 
   if (trimmedBrief.length < 15) {
@@ -150,10 +139,8 @@ export function sanitizeWhatsAppDigits(phone: string): string {
 
 export interface WhatsAppMessageOptions {
   name?: string;
-  whatsapp?: string;
   serviceTitle?: string;
   planName?: string;
-  urgentTurnaround?: boolean;
   deliveryWindow?: string;
   totalPrice?: number;
   uploadedFiles?: UploadedFileEntry[];
@@ -166,13 +153,10 @@ export function buildWhatsAppMessage(options: WhatsAppMessageOptions): string {
   const lines = ['Hello ROYAL EDITS, I would like to book a video editing project.'];
   if (options.referenceCode?.trim()) lines.push(`Reference: ${options.referenceCode.trim()}`);
   if (options.name?.trim()) lines.push(`Name / Brand: ${options.name.trim()}`);
-  if (options.whatsapp?.trim()) lines.push(`WhatsApp Number: ${options.whatsapp.trim()}`);
   if (options.serviceTitle?.trim()) lines.push(`Service: ${options.serviceTitle.trim()}`);
   if (options.planName?.trim()) lines.push(`Package: ${options.planName.trim()}`);
   if (options.deliveryWindow?.trim()) {
     lines.push(`Turnaround: ${options.deliveryWindow.trim()}`);
-  } else if (options.urgentTurnaround) {
-    lines.push('Turnaround: Priority 24-Hour Express');
   }
   if (typeof options.totalPrice === 'number' && Number.isFinite(options.totalPrice)) {
     lines.push(`Estimated Budget: ${formatPkr(options.totalPrice)} PKR`);
@@ -207,16 +191,13 @@ export function buildWhatsAppUrl(
 
 export function computeEstimateSummary(
   basePrice: number,
-  urgentTurnaround: boolean,
   standardWindow: string,
 ): EstimateSummary {
   const safeBase = Math.max(0, Math.round(basePrice));
-  const rushFee = urgentTurnaround ? Math.round(safeBase * 0.35) : 0;
   return {
     basePrice: safeBase,
-    rushFee,
-    totalPrice: safeBase + rushFee,
-    deliveryWindow: urgentTurnaround ? '24-Hour Express Delivery' : standardWindow,
+    totalPrice: safeBase,
+    deliveryWindow: standardWindow,
     currency: 'PKR',
   };
 }
@@ -288,7 +269,6 @@ export function parseStoredStudioContact(
 
 export const INQUIRY_FIELD_LIMITS = {
   name: 120,
-  whatsapp: 32,
   serviceId: 40,
   planId: 40,
   brief: 3000,

@@ -39,20 +39,16 @@ interface ContactSectionProps {
 
 const INITIAL_FORM_DATA: InquiryFormData = {
   name: '',
-  whatsapp: '',
   serviceId: 'youtube',
   planId: 'flagship',
-  urgentTurnaround: false,
   brief: '',
 };
 
 interface PreparedWhatsAppDraft {
   referenceCode: string;
   name: string;
-  whatsapp: string;
   serviceTitle: string;
   planName: string;
-  urgentTurnaround: boolean;
   uploadedFiles: UploadedFileEntry[];
   localFileNames: string[];
   brief: string;
@@ -107,8 +103,8 @@ function ContactSectionInner({
   const estimate = useMemo(() => {
     const base = selectedPlan ? selectedPlan.price : selectedService.startingPrice;
     const windowLabel = selectedPlan ? selectedPlan.turnaround : selectedService.turnaround;
-    return computeEstimateSummary(base, formData.urgentTurnaround, windowLabel);
-  }, [selectedPlan, selectedService, formData.urgentTurnaround]);
+    return computeEstimateSummary(base, windowLabel);
+  }, [selectedPlan, selectedService]);
 
   const currentUploadedFiles = useMemo<UploadedFileEntry[]>(
     () =>
@@ -135,10 +131,8 @@ function ContactSectionInner({
     () =>
       buildWhatsAppUrl(studioContact.whatsappDisplay, {
         name: formData.name,
-        whatsapp: formData.whatsapp,
         serviceTitle: selectedService.title,
         planName: selectedPlan?.name ?? 'Single Project Rate',
-        urgentTurnaround: formData.urgentTurnaround,
         deliveryWindow: estimate.deliveryWindow,
         totalPrice: estimate.totalPrice,
         uploadedFiles: currentUploadedFiles,
@@ -148,9 +142,7 @@ function ContactSectionInner({
     [
       studioContact.whatsappDisplay,
       formData.name,
-      formData.whatsapp,
       formData.brief,
-      formData.urgentTurnaround,
       selectedService,
       selectedPlan,
       estimate,
@@ -164,10 +156,8 @@ function ContactSectionInner({
     return buildWhatsAppMessage({
       referenceCode: draft.referenceCode,
       name: draft.name,
-      whatsapp: draft.whatsapp,
       serviceTitle: draft.serviceTitle,
       planName: draft.planName,
-      urgentTurnaround: draft.urgentTurnaround,
       deliveryWindow: draft.deliveryWindow,
       totalPrice: draft.totalPrice,
       uploadedFiles: draft.uploadedFiles,
@@ -181,10 +171,8 @@ function ContactSectionInner({
     return buildWhatsAppUrl(studioContact.whatsappDisplay, {
       referenceCode: draft.referenceCode,
       name: draft.name,
-      whatsapp: draft.whatsapp,
       serviceTitle: draft.serviceTitle,
       planName: draft.planName,
-      urgentTurnaround: draft.urgentTurnaround,
       deliveryWindow: draft.deliveryWindow,
       totalPrice: draft.totalPrice,
       uploadedFiles: draft.uploadedFiles,
@@ -379,10 +367,8 @@ function ContactSectionInner({
     const nextDraft: PreparedWhatsAppDraft = {
       referenceCode,
       name: formData.name.trim(),
-      whatsapp: formData.whatsapp.trim(),
       serviceTitle: selectedService.title,
       planName: selectedPlan?.name ?? 'Single Project Rate',
-      urgentTurnaround: formData.urgentTurnaround,
       uploadedFiles: finalUploadedFiles,
       localFileNames: finalLocalNames,
       brief: formData.brief.trim(),
@@ -393,10 +379,8 @@ function ContactSectionInner({
     const launchUrl = buildWhatsAppUrl(studioContact.whatsappDisplay, {
       referenceCode: nextDraft.referenceCode,
       name: nextDraft.name,
-      whatsapp: nextDraft.whatsapp,
       serviceTitle: nextDraft.serviceTitle,
       planName: nextDraft.planName,
-      urgentTurnaround: nextDraft.urgentTurnaround,
       deliveryWindow: nextDraft.deliveryWindow,
       totalPrice: nextDraft.totalPrice,
       uploadedFiles: nextDraft.uploadedFiles,
@@ -479,12 +463,6 @@ function ContactSectionInner({
                   <span className="text-[#A9A295]">Delivery window</span>
                   <span className="text-[#F5F1E8] text-right">{estimate.deliveryWindow}</span>
                 </div>
-                {estimate.rushFee > 0 && (
-                  <div className="flex justify-between gap-4 font-mono tabular-nums text-[13px] text-[#EDD27B]">
-                    <span>Priority 24h express (+35%)</span>
-                    <span>+{formatPkr(estimate.rushFee)}</span>
-                  </div>
-                )}
               </div>
             </div>
 
@@ -611,50 +589,26 @@ function ContactSectionInner({
                 noValidate
                 className="rounded-2xl bg-[#14141A] royal-hairline-muted p-6 sm:p-9 space-y-5"
               >
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                  <div className="space-y-1.5">
-                    <label htmlFor="inquiry-name" className="block text-[13px] text-[#D7D1C5]">
-                      Full Name or Brand *
-                    </label>
-                    <input
-                      id="inquiry-name"
-                      type="text"
-                      maxLength={INQUIRY_FIELD_LIMITS.name}
-                      value={formData.name}
-                      onChange={(e) => updateField('name', e.target.value)}
-                      placeholder="Amir Hassan"
-                      autoComplete="name"
-                      aria-invalid={Boolean(errors.name)}
-                      className="w-full min-h-[46px] px-4 rounded-md bg-[#0D0D11] border border-white/12 text-[#F5F1E8] placeholder:text-[#6E685D] text-[14px] focus:border-[#D4AF37] transition-colors"
-                    />
-                    {errors.name && (
-                      <p className="text-[12px] text-[#F29B7E]" role="alert">
-                        {errors.name}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label htmlFor="inquiry-whatsapp" className="block text-[13px] text-[#D7D1C5]">
-                      WhatsApp Number (Optional)
-                    </label>
-                    <input
-                      id="inquiry-whatsapp"
-                      type="tel"
-                      maxLength={INQUIRY_FIELD_LIMITS.whatsapp}
-                      value={formData.whatsapp}
-                      onChange={(e) => updateField('whatsapp', e.target.value)}
-                      placeholder="Your number with country code"
-                      autoComplete="tel"
-                      aria-invalid={Boolean(errors.whatsapp)}
-                      className="w-full min-h-[46px] px-4 rounded-md bg-[#0D0D11] border border-white/12 text-[#F5F1E8] placeholder:text-[#6E685D] text-[14px] focus:border-[#D4AF37] transition-colors"
-                    />
-                    {errors.whatsapp && (
-                      <p className="text-[12px] text-[#F29B7E]" role="alert">
-                        {errors.whatsapp}
-                      </p>
-                    )}
-                  </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="inquiry-name" className="block text-[13px] text-[#D7D1C5]">
+                    Full Name or Brand *
+                  </label>
+                  <input
+                    id="inquiry-name"
+                    type="text"
+                    maxLength={INQUIRY_FIELD_LIMITS.name}
+                    value={formData.name}
+                    onChange={(e) => updateField('name', e.target.value)}
+                    placeholder="Amir Hassan"
+                    autoComplete="name"
+                    aria-invalid={Boolean(errors.name)}
+                    className="w-full min-h-[46px] px-4 rounded-md bg-[#0D0D11] border border-white/12 text-[#F5F1E8] placeholder:text-[#6E685D] text-[14px] focus:border-[#D4AF37] transition-colors"
+                  />
+                  {errors.name && (
+                    <p className="text-[12px] text-[#F29B7E]" role="alert">
+                      {errors.name}
+                    </p>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -708,19 +662,6 @@ function ContactSectionInner({
                   cloudConfigured={cloudConfigured}
                   disabled={isUploading}
                 />
-
-                <label className="flex items-start gap-3 p-3.5 rounded-md bg-[#0D0D11] border border-white/8 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={formData.urgentTurnaround}
-                    onChange={(e) => updateField('urgentTurnaround', e.target.checked)}
-                    className="mt-1 h-4 w-4 accent-[#D4AF37]"
-                  />
-                  <span className="text-[13px] leading-snug text-[#D7D1C5]">
-                    Priority 24-Hour Express Turnaround{' '}
-                    <span className="text-[#A9A295]">(+35% rush fee applied to estimate)</span>
-                  </span>
-                </label>
 
                 <div className="space-y-1.5">
                   <label htmlFor="inquiry-brief" className="block text-[13px] text-[#D7D1C5]">
